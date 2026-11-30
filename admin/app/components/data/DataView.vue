@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Cell } from './DataCell.vue'
 /**
  * Shows API data in a readable way instead of raw JSON:
  * - lists of objects become a table (one row per item)
@@ -82,6 +83,47 @@ function show(key: string, v: unknown): string {
   if (MONEY.test(key) && /^\d+(\.\d+)?$/.test(s)) return `${Number(s).toLocaleString('en-US')} ₭`
   return s
 }
+// Table cells: what kind of value it is, so DataCell can style it.
+const DATE_TIME = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/
+const ID_KEY = /(^|_)id$|[a-z]Id$|^transid$|ref(erence)?$|serial|session/i
+const BADGE_KEY = /type$|channel|status|state|^(result ?)?desc$|method|plan/i
+const GOOD = /^(success(ful)?|ok|completed?|done|active|approved|plus|credit|in)$/i
+const BAD = /^(fail(ed|ure)?|error|invalid|denied|rejected|cancell?ed|inactive|minus|debit|out)$/i
+function cell(key: string, v: unknown): Cell {
+  if (v === null || v === undefined || v === '') return { kind: 'empty', text: '—' }
+  const s = String(v).trim()
+  if (MONEY.test(key) && (typeof v === 'number' || /^\d+(\.\d+)?$/.test(s)))
+    return { kind: 'money', text: show(key, v) }
+  if (PHONE.test(key) && /^\+?\d{8,13}$/.test(s)) return { kind: 'phone', text: show(key, v) }
+  if (typeof v === 'string') {
+    const dt = s.match(DATE_TIME)
+    if (dt) {
+      const d = new Date(`${dt[1]}T${dt[2]}`)
+      if (!Number.isNaN(+d))
+        return {
+          kind: 'date',
+          text: d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+          sub: dt[2],
+        }
+    }
+    if (ID_KEY.test(key) && s.length >= 8 && /^[\w-]+$/.test(s)) return { kind: 'id', text: s }
+    if (s.length <= 24 && (BADGE_KEY.test(key) || GOOD.test(s) || BAD.test(s))) {
+      const t = GOOD.test(s) ? 'good' : BAD.test(s) ? 'bad' : 'plain'
+      const icon = /^(minus|debit|out)$/i.test(s)
+        ? 'mdi-arrow-down'
+        : /^(plus|credit|in)$/i.test(s)
+          ? 'mdi-arrow-up'
+          : t === 'good'
+            ? 'mdi-check-circle'
+            : t === 'bad'
+              ? 'mdi-alert-circle'
+              : undefined
+      return { kind: 'badge', text: s.charAt(0).toUpperCase() + s.slice(1), tone: t, icon }
+    }
+  }
+  return { kind: tone(key, v) === 'strong' ? 'strong' : 'text', text: show(key, v) }
+}
+
 const tone = (key: string, v: unknown) => {
   if (/result ?desc|message|status/i.test(key) && typeof v === 'string') return 'strong'
   if (MONEY.test(key)) return 'money'
@@ -158,9 +200,7 @@ function toggle(e: MouseEvent) {
           <template v-if="isObj(row)">
             <td v-for="c in columns(value as unknown[])" :key="c" :class="tone(c, (row as Obj)[c])">
               <DataView v-if="!isScalar((row as Obj)[c])" :value="(row as Obj)[c]" :depth="depth + 1" />
-              <div v-else class="clip cell" :title="show(c, (row as Obj)[c])" @click="toggle">
-                {{ show(c, (row as Obj)[c]) }}
-              </div>
+              <DataCell v-else :cell="cell(c, (row as Obj)[c])" />
             </td>
           </template>
           <!-- "… N more items" marker added by the app when a list was shortened -->
@@ -174,7 +214,7 @@ function toggle(e: MouseEvent) {
   <div v-else-if="parts" class="dv-obj">
     <!-- simple fields → data table: one column per field, one row of values -->
     <div v-if="parts.fields.length" class="dv-table-wrap">
-      <table class="dv-table">
+      <table class="dv-table dv-record">
         <thead>
           <tr>
             <th v-for="[k] in parts.fields" :key="k">{{ label(k) }}</th>
@@ -183,7 +223,7 @@ function toggle(e: MouseEvent) {
         <tbody>
           <tr>
             <td v-for="[k, v] in parts.fields" :key="k" :class="tone(k, v)">
-              <div class="clip cell" :title="show(k, v)" @click="toggle">{{ show(k, v) }}</div>
+              <DataCell :cell="cell(k, v)" />
             </td>
           </tr>
         </tbody>
@@ -259,8 +299,10 @@ td.money {
 }
 .dv-table-wrap {
   overflow-x: auto;
-  border-radius: 12px;
-  border: 1px solid rgba(var(--v-theme-on-surface), 0.08);
+  border-radius: 14px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+  background: rgb(var(--v-theme-surface));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 .dv-table {
   width: 100%;
@@ -271,23 +313,41 @@ td.money {
   position: sticky;
   top: 0;
   text-align: left;
-  padding: 8px 12px;
-  font-size: 0.7rem;
+  padding: 10px 16px;
+  font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
-  color: rgba(var(--v-theme-on-surface), 0.6);
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  background: rgba(var(--v-theme-on-surface), 0.035);
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
 }
 .dv-table td {
-  padding: 8px 12px;
+  padding: 10px 16px;
   border-top: 1px solid rgba(var(--v-theme-on-surface), 0.06);
-  vertical-align: top;
+  vertical-align: middle;
   white-space: nowrap;
+}
+.dv-table tbody tr:first-child td {
+  border-top: 0;
+}
+.dv-table tbody tr:nth-child(even) {
+  background: rgba(var(--v-theme-on-surface), 0.015);
 }
 .dv-table tbody tr:hover {
   background: rgba(var(--v-theme-primary), 0.06);
+}
+/* one record (an object's fields): roomier row, columns split by a faint line */
+.dv-record td {
+  padding: 14px 16px;
+}
+.dv-record th + th,
+.dv-record td + td {
+  border-left: 1px solid rgba(var(--v-theme-on-surface), 0.05);
+}
+.dv-record tbody tr:hover {
+  background: transparent;
 }
 .dv-table .num {
   width: 32px;
