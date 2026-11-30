@@ -2,7 +2,7 @@ import { Op } from 'sequelize';
 import { isMssql, sequelize } from '../db/index.js';
 import { AppUser, Event, EVENT_TYPES } from '../models/index.js';
 import { HttpError } from '../utils/http-error.js';
-import { dateBounds, isUuid, likePattern, phoneDigits } from '../utils/query.js';
+import { dateBounds, isUuid, likePattern, phoneDigits, searchTimeRange } from '../utils/query.js';
 
 /** The activity log: one user's timeline or the global explorer. */
 
@@ -66,7 +66,10 @@ export async function listEvents(query, { page, pageSize, offset }) {
   }
 
   const search = String(query.search || '').trim();
-  if (search) where[Op.or] = searchConditions(search);
+  // A date/time ("20 Nov 2026 14:29:41") finds what happened then; anything else is text.
+  const searchTime = search ? searchTimeRange(search) : null;
+  if (searchTime) and.push({ occurredAt: { [Op.gte]: searchTime.from, [Op.lt]: searchTime.to } });
+  else if (search) where[Op.or] = searchConditions(search);
   if (and.length) where[Op.and] = and;
 
   const { rows, count } = await Event.findAndCountAll({

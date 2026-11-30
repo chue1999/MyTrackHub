@@ -1,6 +1,7 @@
 import { Op } from 'sequelize';
 import { config } from '../config/index.js';
 import { ServerAgent, ServerLog } from '../models/index.js';
+import { searchTimeRange } from '../utils/query.js';
 
 /** Filter groups used by the web page's chips. */
 const GROUPS = {
@@ -97,7 +98,10 @@ export async function list({ search = '', type, group, host, from, to, page = 1,
     if (to) at[Op.lte] = new Date(to);
     and.push({ at });
   }
-  if (search) {
+  // A date/time ("20 Nov 2026 14:29:41") finds what happened then; anything else is text.
+  const searchTime = search ? searchTimeRange(search) : null;
+  if (searchTime) and.push({ at: { [Op.gte]: searchTime.from, [Op.lt]: searchTime.to } });
+  else if (search) {
     const like = { [Op.like]: `%${search}%` };
     and.push({ [Op.or]: [{ user: like }, { runAs: like }, { sourceIp: like }, { summary: like }, { host: like }] });
   }

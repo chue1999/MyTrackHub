@@ -1,6 +1,7 @@
 import { Op } from 'sequelize';
 import { CcareLog } from '../models/index.js';
 import { logger } from '../utils/logger.js';
+import { searchTimeRange } from '../utils/query.js';
 
 /**
  * Writes one audit entry for the CCare portal. Never throws: a logging failure
@@ -33,7 +34,10 @@ export async function listLogs({ search = '', action, userId, page = 1, pageSize
   const where = { ...scopeWhere(hideSystem) };
   if (action) where.action = hideSystem && SYSTEM_ACTIONS.includes(action) ? '__none__' : action;
   if (userId) where.ccareUserId = Number(userId);
-  if (search) {
+  // A date/time ("20 Nov 2026 14:29:41") finds what happened then; anything else is text.
+  const searchTime = search ? searchTimeRange(search) : null;
+  if (searchTime) where.at = { [Op.gte]: searchTime.from, [Op.lt]: searchTime.to };
+  else if (search) {
     where[Op.or] = [{ name: { [Op.like]: `%${search}%` } }, { actor: { [Op.like]: `%${search}%` } }];
   }
   const { rows, count } = await CcareLog.findAndCountAll({

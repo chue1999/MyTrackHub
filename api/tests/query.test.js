@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { isUuid, likePattern, paging, period, phoneDigits } from '../src/utils/query.js';
+import { isUuid, likePattern, paging, period, phoneDigits, searchTimeRange } from '../src/utils/query.js';
 
 describe('paging', () => {
   it('uses defaults and bounds', () => {
@@ -35,5 +35,27 @@ describe('search helpers', () => {
     assert.equal(isUuid('86319844-d7ff-4a87-86e3-06379dcd9897'), true);
     assert.equal(isUuid('not-a-uuid'), false);
     assert.equal(isUuid(undefined), false);
+  });
+});
+
+describe('searchTimeRange', () => {
+  const range = (s) => {
+    const r = searchTimeRange(s);
+    return r && [r.from.toISOString(), r.to.toISOString()];
+  };
+  it('reads the time as shown on the pages (Laos time)', () => {
+    assert.deepEqual(range('20 Nov 2026 14:29:41'), ['2026-11-20T07:29:41.000Z', '2026-11-20T07:29:42.000Z']);
+    assert.deepEqual(range('20 Nov 2026 14:29'), ['2026-11-20T07:29:00.000Z', '2026-11-20T07:30:00.000Z']);
+    assert.deepEqual(range('20 Nov 2026'), ['2026-11-19T17:00:00.000Z', '2026-11-20T17:00:00.000Z']);
+  });
+  it('reads ISO and day/month/year dates', () => {
+    assert.deepEqual(range('2026-11-30 10:01:27.35'), ['2026-11-30T03:01:27.000Z', '2026-11-30T03:01:28.000Z']);
+    assert.deepEqual(range('20/11/2026 14:29'), ['2026-11-20T07:29:00.000Z', '2026-11-20T07:30:00.000Z']);
+  });
+  it('leaves other text alone', () => {
+    assert.equal(searchTimeRange('Somsack'), null);
+    assert.equal(searchTimeRange('2026'), null);
+    assert.equal(searchTimeRange('30 Feb 2026'), null);
+    assert.equal(searchTimeRange('20 Nov 2026 25:00'), null);
   });
 });
