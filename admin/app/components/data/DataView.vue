@@ -37,8 +37,17 @@ function parseTuples(text: string, key = ''): { rows: Obj[]; shortenedFrom: numb
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v)
 const isScalar = (v: unknown) => v === null || ['string', 'number', 'boolean'].includes(typeof v)
 
+/** Short API keys that read badly when split into words ("cdate" → "C date"). */
+const LABELS: Record<string, string> = {
+  cdate: 'Date',
+  transid: 'Transaction ID',
+  trantype: 'Transaction type',
+}
+
 /** "PackageName" / "package_name" / "regisPackageType" → "Package name" / "Regis package type" */
 function label(key: string) {
+  const named = LABELS[key.replace(/[_\s]/g, '').toLowerCase()]
+  if (named) return named
   const s = key
     .replace(/_/g, ' ')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
@@ -49,7 +58,7 @@ function label(key: string) {
 }
 
 const MONEY = /price|amount|balance|fee|cost|total/i
-const PHONE = /msisdn|tel|phone|receiver|mobile/i
+const PHONE = /msisdn|tel|phone|receiver|sender|mobile/i
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
 
 /** Text for one value, formatted by what its key suggests. */
@@ -163,11 +172,22 @@ function toggle(e: MouseEvent) {
 
   <!-- object → labelled fields, then its nested parts -->
   <div v-else-if="parts" class="dv-obj">
-    <div v-if="parts.fields.length" class="dv-fields">
-      <div v-for="[k, v] in parts.fields" :key="k" class="dv-field">
-        <div class="dv-label">{{ label(k) }}</div>
-        <div class="dv-value clip" :class="tone(k, v)" :title="show(k, v)" @click="toggle">{{ show(k, v) }}</div>
-      </div>
+    <!-- simple fields → data table: one column per field, one row of values -->
+    <div v-if="parts.fields.length" class="dv-table-wrap">
+      <table class="dv-table">
+        <thead>
+          <tr>
+            <th v-for="[k] in parts.fields" :key="k">{{ label(k) }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td v-for="[k, v] in parts.fields" :key="k" :class="tone(k, v)">
+              <div class="clip cell" :title="show(k, v)" @click="toggle">{{ show(k, v) }}</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
     <div v-for="n in parts.notes" :key="n" class="dv-note">
       <v-icon icon="mdi-information-outline" size="16" /> {{ n }}
@@ -196,22 +216,6 @@ function toggle(e: MouseEvent) {
 </template>
 
 <style scoped>
-.dv-fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 8px;
-}
-.dv-field {
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
-  min-width: 0;
-}
-.dv-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: rgba(var(--v-theme-on-surface), 0.55);
-}
 .dv-value {
   font-size: 0.95rem;
   font-weight: 600;
