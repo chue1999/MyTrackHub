@@ -68,7 +68,34 @@ export async function listUsers(query, { page, pageSize, offset }) {
       ],
     },
   });
-  return { items: rows, total: count, page, pageSize };
+  return { items: rows, total: count, page, pageSize, counts: await userCounts() };
+}
+
+/**
+ * Headline numbers for the Users page (all users, not just the filtered page):
+ * how many there are, who is using the app now / today / this week, who logged
+ * in today, who is new, and the Android / iOS split.
+ */
+export async function userCounts() {
+  const now = Date.now();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const ago = (ms) => new Date(now - ms);
+  const count = (where = {}) => AppUser.count({ where });
+  const [total, onlineNow, activeToday, active7d, active30d, loggedInToday, newToday, new7d, android, ios] =
+    await Promise.all([
+      count(),
+      count({ lastSeenAt: { [Op.gte]: ago(5 * 60 * 1000) } }),
+      count({ lastSeenAt: { [Op.gte]: today } }),
+      count({ lastSeenAt: { [Op.gte]: ago(7 * 86400000) } }),
+      count({ lastSeenAt: { [Op.gte]: ago(30 * 86400000) } }),
+      count({ lastLoginAt: { [Op.gte]: today } }),
+      count({ firstSeenAt: { [Op.gte]: today } }),
+      count({ firstSeenAt: { [Op.gte]: ago(7 * 86400000) } }),
+      count({ platform: 'android' }),
+      count({ platform: 'ios' }),
+    ]);
+  return { total, onlineNow, activeToday, active7d, active30d, loggedInToday, newToday, new7d, android, ios };
 }
 
 async function findUser(id) {

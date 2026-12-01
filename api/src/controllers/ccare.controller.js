@@ -6,7 +6,10 @@ import {
   listActions,
   listLogs,
   logCcare,
+  signInOverview,
+  signInToday,
   summary,
+  userSignIns,
   userSummary,
 } from '../services/ccare-log.service.js';
 import { CCARE_BRANDS } from '../data/ccare-brands.js';
@@ -40,7 +43,14 @@ export function brands(_req, res) {
 export async function list(req, res) {
   const page = await ccare.list(req.validatedQuery);
   // When each password expires (30-day rule), for the "Password" column.
-  page.rows = await Promise.all(page.rows.map(async (u) => ({ ...u, password: await passwordStatus(u) })));
+  const [rows, signIn, today] = await Promise.all([
+    Promise.all(page.rows.map(async (u) => ({ ...u, password: await passwordStatus(u) }))),
+    // Last login, live session and the latest SMS code, per account.
+    signInOverview(page.rows),
+    signInToday(),
+  ]);
+  page.rows = rows.map((u) => ({ ...u, signIn: signIn[u.id] ?? null }));
+  page.today = today;
   res.json(page);
 }
 
@@ -54,6 +64,12 @@ export async function detail(req, res) {
   const id = Number(req.params.id);
   const [user, s] = await Promise.all([ccare.getById(id), userSummary(id)]);
   res.json({ user: { ...user, password: await passwordStatus(user) }, summary: s });
+}
+
+/** GET /ccare/users/:id/signins — every sign-in / OTP attempt of one account, step by step. */
+export async function signIns(req, res) {
+  const user = await ccare.getById(Number(req.params.id));
+  res.json(await userSignIns(user, { limit: Math.min(Number(req.query.limit) || 100, 500) }));
 }
 
 /**

@@ -298,14 +298,14 @@ async function startLoginProxy({ name, password, ip }) {
   const profile = await ccare.getByName(name).catch(() => null);
   // The password is correct (the My CCare API said so): apply the same expiry rule.
   const expiry = profile ? await checkExpiry(profile, ip) : {};
-  const challenge = store({ name, purpose: 'login', mode: 'proxy' });
+  const challenge = store({ userId: profile?.id, name, purpose: 'login', mode: 'proxy' });
   await logCcare({
     ccareUserId: profile?.id,
     name,
     action: 'login_start',
     success: true,
     ip,
-    detail: { via: 'proxy' },
+    detail: { via: 'proxy', purpose: 'login', phoneHint: profile?.staffTel ? maskPhone(profile.staffTel) : null },
   });
   return {
     challenge,
@@ -327,6 +327,7 @@ async function verifyLoginProxy({ challenge, code, ip }) {
   }
   if (!r.ok) {
     await logCcare({
+      ccareUserId: entry.userId,
       name: entry.name,
       action: 'otp_fail',
       success: false,

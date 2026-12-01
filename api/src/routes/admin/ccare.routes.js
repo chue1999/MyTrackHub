@@ -47,6 +47,7 @@ router.post('/tplus/pool/approve', validate({ body: poolApproveSchema }), asyncH
 
 router.use(requireCcareManage);
 router.get('/users/:id/detail', asyncHandler(ccareController.detail));
+router.get('/users/:id/signins', asyncHandler(ccareController.signIns));
 router.get('/logs', validate({ query: logsQuery }), asyncHandler(ccareController.logs));
 router.get('/logs/summary', asyncHandler(ccareController.logSummary));
 router.delete('/logs', validate({ query: logsClearQuery }), asyncHandler(ccareController.logsClear));

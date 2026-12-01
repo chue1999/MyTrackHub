@@ -19,6 +19,14 @@ interface CcarePage {
   page: number
   pageSize: number
   counts: { total: number; active: number; managers: number; closed: number }
+  today?: {
+    signedInToday: number
+    sessionsActive: number
+    otpSentToday: number
+    otpWrongToday: number
+    wrongPasswordToday: number
+    sessionHours: number
+  }
 }
 
 const search = ref('')
@@ -47,6 +55,9 @@ const headers = computed(() => [
   { title: 'Staff ID', key: 'staffId', sortable: false },
   { title: 'Division / Position', key: 'division', sortable: false },
   { title: 'Phone', key: 'staffTel', sortable: false },
+  { title: 'Signed in', key: 'session', sortable: false },
+  { title: 'Last sign-in', key: 'lastLogin', sortable: false },
+  { title: 'Latest OTP', key: 'lastOtp', sortable: false },
   { title: 'Role', key: 'role', sortable: false },
   { title: 'Status', key: 'active', sortable: false },
   { title: 'Password', key: 'password', sortable: false },
@@ -64,6 +75,30 @@ const stats = computed(() => {
     { label: 'Closed', value: c.closed, icon: 'mdi-account-cancel-outline', tone: 'red' },
   ]
 })
+// Today's sign-ins and SMS codes (whole system, not just this page).
+const todayStats = computed(() => {
+  const t = data.value?.today
+  if (!t) return []
+  return [
+    {
+      label: `Signed in now (login < ${t.sessionHours}h)`,
+      value: t.sessionsActive,
+      icon: 'mdi-account-clock-outline',
+      tone: 'green',
+    },
+    { label: 'Signed in today', value: t.signedInToday, icon: 'mdi-login-variant', tone: 'teal' },
+    { label: 'OTP sent today', value: t.otpSentToday, icon: 'mdi-message-badge-outline', tone: 'amber' },
+    {
+      label: `Wrong / expired OTP today · ${t.wrongPasswordToday} wrong password`,
+      value: t.otpWrongToday,
+      icon: 'mdi-shield-alert-outline',
+      tone: 'red',
+    },
+  ]
+})
+// Only show staff whose login is still valid.
+const onlyOnline = ref(false)
+const shownUsers = computed(() => (onlyOnline.value ? users.value.filter((u) => u.signIn?.sessionActive) : users.value))
 
 // ── branch list for the BrandID dropdown ──
 interface Brand {
@@ -276,6 +311,27 @@ function toast(text: string, color = 'success') {
       </div>
     </div>
 
+    <div v-if="todayStats.length" class="cc-tiles mb-5">
+      <div v-for="s in todayStats" :key="s.label" class="cc-tile" :class="`tone-${s.tone}`">
+        <div class="cc-tile-icon"><v-icon :icon="s.icon" size="20" /></div>
+        <div>
+          <div class="cc-tile-value">{{ s.value.toLocaleString() }}</div>
+          <div class="cc-tile-label">{{ s.label }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex align-center mb-2">
+      <v-switch
+        v-model="onlyOnline"
+        color="success"
+        density="compact"
+        hide-details
+        inset
+        label="Only staff signed in now (on this page)"
+      />
+    </div>
+
     <v-alert
       v-if="error"
       type="error"
@@ -289,7 +345,7 @@ function toast(text: string, color = 'success') {
         v-model:page="page"
         v-model:items-per-page="pageSize"
         :headers="headers"
-        :items="users"
+        :items="shownUsers"
         :items-length="total"
         :loading="pending"
         :items-per-page-options="[10, 20, 50, 100]"
@@ -319,6 +375,59 @@ function toast(text: string, color = 'success') {
         </template>
         <template #item.staffTel="{ item }">
           <span class="text-mono">{{ item.staffTel || '—' }}</span>
+        </template>
+        <template #item.session="{ item }">
+          <v-chip
+            v-if="item.signIn?.sessionActive"
+            size="small"
+            color="success"
+            variant="tonal"
+            prepend-icon="mdi-circle-medium"
+            :title="`Login valid until ${formatDateTime(item.signIn.sessionEndsAt)}`"
+            >Signed in</v-chip
+          >
+          <span v-else class="text-caption text-medium-emphasis">Not signed in</span>
+          <div v-if="item.signIn?.loginsToday" class="text-caption text-medium-emphasis">
+            {{ item.signIn.loginsToday }}× today
+          </div>
+        </template>
+        <template #item.lastLogin="{ item }">
+          <template v-if="item.signIn?.lastLogin">
+            <div class="text-no-wrap" :title="formatDateTime(item.signIn.lastLogin.at)">
+              {{ timeAgo(item.signIn.lastLogin.at) }}
+            </div>
+            <div class="text-caption text-medium-emphasis text-no-wrap">
+              {{ formatDateTime(item.signIn.lastLogin.at) }}
+            </div>
+            <div class="text-caption text-medium-emphasis text-mono text-no-wrap">
+              {{ item.signIn.lastLogin.ip || '' }} · {{ viaLabel(item.signIn.lastLogin.via) }}
+            </div>
+          </template>
+          <span v-else class="text-medium-emphasis">Never (60 days)</span>
+        </template>
+        <template #item.lastOtp="{ item }">
+          <template v-if="item.signIn?.lastOtp">
+            <v-chip
+              size="small"
+              variant="tonal"
+              :color="attemptStatus(item.signIn.lastOtp.status).color"
+              :prepend-icon="attemptStatus(item.signIn.lastOtp.status).icon"
+              :title="attemptStatus(item.signIn.lastOtp.status).hint"
+            >
+              {{ attemptStatus(item.signIn.lastOtp.status).label }}
+            </v-chip>
+            <div class="text-caption text-medium-emphasis text-no-wrap mt-1">
+              {{ item.signIn.lastOtp.purpose === 'reset' ? 'Forgot password' : 'Sign-in' }} ·
+              {{ timeAgo(item.signIn.lastOtp.at) }}
+            </div>
+            <div class="text-caption text-medium-emphasis text-no-wrap">
+              <span v-if="item.signIn.lastOtp.phoneHint" class="text-mono">to {{ item.signIn.lastOtp.phoneHint }}</span>
+              <span v-if="item.signIn.lastOtp.wrongCodes" class="text-error font-weight-bold">
+                · {{ item.signIn.lastOtp.wrongCodes }} wrong</span
+              >
+            </div>
+          </template>
+          <span v-else class="text-medium-emphasis">—</span>
         </template>
         <template #item.password="{ item }">
           <template v-if="item.password?.expiresAt && item.active">

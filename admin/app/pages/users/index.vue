@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AppUser, Paged } from '~/types/api'
+import type { AppUser, Paged, UserCounts } from '~/types/api'
 
 const api = useApi()
 const route = useRoute()
@@ -36,7 +36,7 @@ const sort = ref<'lastSeenAt' | 'loginCount' | 'firstSeenAt' | 'dataRemainMb'>('
 const { data, pending, error, refresh } = await useAsyncData(
   'users',
   () =>
-    api<Paged<AppUser>>('/users', {
+    api<Paged<AppUser> & { counts?: UserCounts }>('/users', {
       query: {
         search: debounced.value,
         page: page.value,
@@ -49,12 +49,28 @@ const { data, pending, error, refresh } = await useAsyncData(
   { watch: [debounced, page, pageSize, sort, range] },
 )
 
+// Headline numbers (all users, whatever the filter).
+const tiles = computed(() => {
+  const c = data.value?.counts
+  if (!c) return []
+  const pct = (n: number) => (c.total ? `${Math.round((n / c.total) * 100)}% of all users` : '')
+  return [
+    { title: 'Total users', value: c.total, icon: 'mdi-account-group-outline', color: 'primary', hint: `${c.android.toLocaleString()} Android · ${c.ios.toLocaleString()} iOS` },
+    { title: 'Online now', value: c.onlineNow, icon: 'mdi-access-point', color: 'success', hint: 'Used the app in the last 5 minutes' },
+    { title: 'Active today', value: c.activeToday, icon: 'mdi-calendar-today', color: 'info', hint: pct(c.activeToday) },
+    { title: 'Logged in today', value: c.loggedInToday, icon: 'mdi-login-variant', color: 'teal', hint: 'Signed in with phone number + OTP' },
+    { title: 'Active 7 days', value: c.active7d, icon: 'mdi-calendar-week', color: 'indigo', hint: `${c.active30d.toLocaleString()} in 30 days` },
+    { title: 'New users', value: c.newToday, icon: 'mdi-account-plus-outline', color: 'amber', hint: `Today · ${c.new7d.toLocaleString()} in 7 days` },
+  ]
+})
+
 const headers = [
   { title: 'User', key: 'name', sortable: false },
   { title: 'Phone number', key: 'msisdn', sortable: false },
   { title: 'Data left', key: 'data', sortable: false },
   { title: 'Actions', key: 'actions', sortable: false, align: 'end' as const },
   { title: 'Logins', key: 'loginCount', sortable: false, align: 'end' as const },
+  { title: 'Last login', key: 'lastLoginAt', sortable: false },
   { title: 'Last active', key: 'lastSeenAt', sortable: false },
   { title: 'Device', key: 'device', sortable: false },
 ]
@@ -77,9 +93,19 @@ function openUser(_: unknown, { item }: { item: AppUser }) {
     <div class="d-flex flex-wrap align-center ga-3 mb-6">
       <div>
         <h1 class="page-title">Users</h1>
-        <div class="text-body-2 text-medium-emphasis">Everyone who has logged in to the app</div>
+        <div class="text-body-2 text-medium-emphasis">
+          Everyone who has logged in to the app<template v-if="data?.counts">
+            · <strong>{{ data.counts.total.toLocaleString() }}</strong> users</template
+          >
+        </div>
       </div>
     </div>
+
+    <v-row v-if="tiles.length" dense class="mb-4">
+      <v-col v-for="t in tiles" :key="t.title" cols="6" sm="4" lg="2">
+        <StatCard :title="t.title" :value="t.value" :icon="t.icon" :color="t.color" :hint="t.hint" />
+      </v-col>
+    </v-row>
 
     <v-card class="bordered">
       <v-card-text class="d-flex flex-wrap ga-3">
@@ -169,7 +195,22 @@ function openUser(_: unknown, { item }: { item: AppUser }) {
           </div>
           <div class="text-caption text-medium-emphasis">{{ item.appVersion ? `v${item.appVersion}` : '' }}</div>
         </template>
+        <template #item.lastLoginAt="{ item }">
+          <template v-if="item.lastLoginAt">
+            <div :title="formatDateTime(item.lastLoginAt)">{{ timeAgo(item.lastLoginAt) }}</div>
+            <div class="text-caption text-medium-emphasis">{{ formatDateTime(item.lastLoginAt) }}</div>
+          </template>
+          <span v-else class="text-medium-emphasis">—</span>
+        </template>
         <template #item.lastSeenAt="{ item }">
+          <v-icon
+            v-if="Date.now() - new Date(item.lastSeenAt).getTime() < 5 * 60 * 1000"
+            icon="mdi-circle"
+            color="success"
+            size="10"
+            class="mr-1"
+            title="Online now"
+          />
           <span :title="formatDateTime(item.lastSeenAt)">{{ timeAgo(item.lastSeenAt) }}</span>
         </template>
         <template #item.firstSeenAt="{ item }">

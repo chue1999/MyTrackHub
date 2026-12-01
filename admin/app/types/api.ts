@@ -104,6 +104,87 @@ export interface CcareUser {
   passwordChangedAt?: string | null
   /** Password expiry (30-day rule), sent by the list/detail endpoints. */
   password?: { expiresAt: string | null; expired: boolean; daysLeft: number | null; maxAgeDays: number }
+  /** Sign-in facts, sent by the list endpoint. */
+  signIn?: CcareSignInFacts | null
+}
+
+/** What happened to one sign-in / forgot-password attempt. */
+export type CcareAttemptStatus =
+  | 'signed_in'
+  | 'reset_ok'
+  | 'waiting'
+  | 'unused'
+  | 'wrong_code'
+  | 'expired'
+  | 'wrong_password'
+  | 'blocked'
+  | 'password_expired'
+  | 'sms_failed'
+  | 'unknown_account'
+
+export interface CcareSignInFacts {
+  lastLogin: { at: string; ip: string | null; via: string | null } | null
+  sessionActive: boolean
+  sessionEndsAt: string | null
+  loginsToday: number
+  lastOtp: {
+    at: string
+    status: CcareAttemptStatus
+    purpose: 'login' | 'reset'
+    phoneHint: string | null
+    wrongCodes: number
+    via: string | null
+  } | null
+  lastAttempt: { at: string; status: CcareAttemptStatus } | null
+}
+
+export interface CcareAttempt {
+  id: number
+  purpose: 'login' | 'reset'
+  status: CcareAttemptStatus
+  startedAt: string
+  endedAt: string | null
+  ip: string | null
+  via: string | null
+  phoneHint: string | null
+  gateway: string | null
+  wrongCodes: number
+  message: string | null
+  verifiedInMs?: number | null
+  steps: { id: number; action: string; success: boolean; at: string; ip: string | null }[]
+}
+
+export interface CcareSignIns extends CcareSignInFacts {
+  totals: {
+    attempts: number
+    logins: number
+    wrongPassword: number
+    otpSent: number
+    otpVerified: number
+    otpWrongCodes: number
+    otpExpired: number
+    otpUnused: number
+    blocked: number
+    resets: number
+    avgVerifySeconds: number | null
+  }
+  ips: { ip: string; logins: number; lastAt: string }[]
+  attempts: CcareAttempt[]
+  sessionHours: number
+}
+
+/** Headline numbers for the Users page. */
+export interface UserCounts {
+  total: number
+  onlineNow: number
+  activeToday: number
+  active7d: number
+  active30d: number
+  loggedInToday: number
+  newToday: number
+  new7d: number
+  android: number
+  ios: number
 }
 
 /** Website name and logo (Settings page). */
