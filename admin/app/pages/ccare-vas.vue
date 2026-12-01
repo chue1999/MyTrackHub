@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * Vas Service console — a tidy MyTPlus version of the My CCare operations page
- * (subscriber / SIM / package / serial actions). For now each request is only
- * recorded in the CCare activity log; the telecom connection is wired later.
+ * (subscriber / SIM / package / serial actions). "Package" adds the package for
+ * real through SPNV; the other cards are only recorded in the CCare activity log.
  */
 useHead({ title: 'Vas Service' })
 const api = useApi()
@@ -112,7 +112,14 @@ function reset(group: Group) {
 }
 
 const busy = ref<string | null>(null)
-const result = ref<{ group: string; operation: string; message: string; at: string } | null>(null)
+const result = ref<{
+  group: string
+  operation: string
+  message: string
+  at: string
+  ok: boolean
+  transactionId?: string
+} | null>(null)
 const snack = reactive({ show: false, text: '', color: 'success' })
 
 async function run(group: Group) {
@@ -140,14 +147,25 @@ async function run(group: Group) {
     if (!fields.MSISDN) return toast('Enter an MSISDN', 'error')
   }
 
+  if (!allowed(group, operation)) return toast(`Only an administrator can run "${operation}"`, 'error')
+
   busy.value = group
   try {
-    const r = await api<{ message: string }>('/ccare/vas/submit', {
-      method: 'POST',
-      body: { group, operation, fields },
-    })
-    result.value = { group, operation, message: r.message, at: new Date().toISOString() }
-    toast('Request recorded')
+    const r = await api<{ ok: boolean; connected?: boolean; message: string; transactionId?: string }>(
+      '/ccare/vas/submit',
+      { method: 'POST', body: { group, operation, fields } },
+    )
+    result.value = {
+      group,
+      operation: fields.MSISDN ? `${operation} → ${fields.MSISDN}` : operation,
+      message: r.message,
+      at: new Date().toISOString(),
+      ok: r.ok,
+      transactionId: r.transactionId,
+    }
+    if (!r.connected) toast('Request recorded')
+    else if (r.ok) toast('Package added')
+    else toast(r.message || 'SPNV refused the request', 'error')
   } catch (e) {
     toast(errorMessage(e, 'Could not send the request'), 'error')
   } finally {
@@ -183,7 +201,7 @@ const CARDS = [
     group: 'package' as Group,
     form: 'pkg' as const,
     title: 'Package',
-    sub: 'Assign a data package',
+    sub: 'Add a data package (live · SPNV)',
     icon: 'mdi-package-variant-closed',
     accent: '#12a594',
     imsi: false,
@@ -203,6 +221,24 @@ const CARDS = [
   },
 ]
 
+// Staff may run the checks only; admins everything. The API enforces it too.
+const { data: access } = useAsyncData(
+  'vas-access',
+  () => api<{ admin: boolean; staffOperations: Record<Group, string[]> }>('/ccare/vas/access'),
+  { server: false },
+)
+const isAdmin = computed(() => access.value?.admin === true)
+function allowed(group: Group, operation: string | null) {
+  if (!operation || !access.value) return true
+  return access.value.admin || (access.value.staffOperations[group] ?? []).some((o) => o === '*' || o === operation)
+}
+/** Options for a card; ones this person may not run are greyed out with a lock. */
+function itemsFor(group: Group, options: string[]) {
+  return options.map((o) =>
+    allowed(group, o) ? { title: o, value: o } : { title: o, value: o, disabled: true, appendIcon: 'mdi-lock-outline' },
+  )
+}
+
 function toast(text: string, color = 'success') {
   Object.assign(snack, { show: true, text, color })
 }
@@ -216,9 +252,13 @@ function toast(text: string, color = 'success') {
         <h1 class="page-title">Vas Service</h1>
         <div class="text-body-2 text-medium-emphasis">Customer Care operations console</div>
       </div>
+      <div v-if="access" class="vas-role" :class="{ admin: isAdmin }">
+        <v-icon :icon="isAdmin ? 'mdi-shield-crown-outline' : 'mdi-account-outline'" size="18" />
+        <span>{{ isAdmin ? 'Admin · all operations' : 'Staff · checks & packages' }}</span>
+      </div>
       <div class="vas-note">
         <v-icon icon="mdi-information-outline" size="18" />
-        <span>Requests are logged in CCare activity. The live telecom connection is not enabled yet.</span>
+        <span>Package adds the package for real (SPNV). Other cards are only logged in CCare activity.</span>
       </div>
     </div>
 
@@ -257,7 +297,8 @@ function toast(text: string, color = 'success') {
           />
           <v-autocomplete
             v-model="forms[c.form].op"
-            :items="c.options"
+            :items="itemsFor(c.group, c.options)"
+            :item-props="true"
             :label="c.selectLabel"
             variant="outlined"
             density="comfortable"
@@ -274,6 +315,7 @@ function toast(text: string, color = 'success') {
             height="44"
             class="text-none text-black font-weight-bold"
             :loading="busy === c.group"
+            :disabled="!allowed(c.group, forms[c.form].op)"
             prepend-icon="mdi-play"
             @click="run(c.group)"
             >Run</v-btn
@@ -293,10 +335,17 @@ function toast(text: string, color = 'success') {
     <!-- last result -->
     <v-expand-transition>
       <div v-if="result" class="vas-result mt-5">
-        <v-icon icon="mdi-check-circle" color="success" size="26" />
+        <v-icon
+          :icon="result.ok ? 'mdi-check-circle' : 'mdi-alert-circle'"
+          :color="result.ok ? 'success' : 'error'"
+          size="26"
+        />
         <div class="min-w-0 flex-grow-1">
           <div class="font-weight-bold">{{ result.operation }}</div>
           <div class="text-body-2 text-medium-emphasis">{{ result.message }}</div>
+          <div v-if="result.transactionId" class="text-caption text-medium-emphasis text-mono">
+            {{ result.transactionId }}
+          </div>
         </div>
         <span class="text-caption text-medium-emphasis">{{ formatDateTime(result.at) }}</span>
       </div>
@@ -308,6 +357,20 @@ function toast(text: string, color = 'success') {
 
 <style scoped>
 /* ── header ── */
+.vas-role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+}
+.vas-role.admin {
+  color: #8a6100;
+  background: rgba(242, 180, 0, 0.18);
+}
 .vas-hero {
   display: flex;
   flex-wrap: wrap;

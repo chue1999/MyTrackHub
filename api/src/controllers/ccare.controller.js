@@ -15,6 +15,9 @@ import { passwordStatus } from '../services/ccare-password-policy.service.js';
 import { HttpError } from '../utils/http-error.js';
 import { generatePassword } from '../utils/password.js';
 import * as ccare from '../services/ccare.service.js';
+import { addPackage, packageCodeOf, spnvMsisdn } from '../services/spnv.service.js';
+import { config } from '../config/index.js';
+import { canRunVas, isVasAdmin, STAFF_OPERATIONS } from '../data/vas-permissions.js';
 
 /** Writes an audit entry for a management action (by an admin or a CCare manager). */
 const audit = (req, action, user, detail) =>
@@ -105,26 +108,69 @@ export async function setActive(req, res) {
 }
 
 /**
- * POST /ccare/vas/submit — a Vas Service operation. For now it only records who
- * asked for what (telecom wiring comes later), so staff actions are audited.
+ * POST /ccare/vas/submit — a Vas Service operation. "Package" calls SPNV
+ * AddPackage for real (when SPNV_ADDPACKAGE_URL is set); the other cards are
+ * only recorded for now. Every request is written to the CCare activity log.
  */
 export async function vasSubmit(req, res) {
   const { group, operation, fields } = req.body;
-  await logCcare({
-    ccareUserId: req.me.kind === 'ccare' ? req.me.id : null,
-    name: req.me.username,
-    action: 'vas',
-    success: true,
-    actor: req.me.username,
-    ip: ipOf(req),
-    detail: { group, operation, ...fields },
-  });
+  const entry = (success, extra) =>
+    logCcare({
+      ccareUserId: req.me.kind === 'ccare' ? req.me.id : null,
+      name: req.me.username,
+      action: 'vas',
+      success,
+      actor: req.me.username,
+      ip: ipOf(req),
+      detail: { group, operation, ...fields, ...extra },
+    });
+
+  // Staff may only run the checks; everything else needs an admin. Refusals are logged too.
+  if (!canRunVas(req.me, group, operation)) {
+    await entry(false, { denied: 'admin only' });
+    throw HttpError.forbidden(`Only an administrator can run "${operation}"`);
+  }
+
+  if (group === 'package' && config.spnv.enabled) {
+    const packageCode = packageCodeOf(operation);
+    const msisdn = spnvMsisdn(fields.MSISDN);
+    if (!packageCode) throw HttpError.badRequest(`"${operation}" has no package code`);
+    if (!/^\d{8,10}$/.test(msisdn)) throw HttpError.badRequest('Enter a valid MSISDN (e.g. 2055551234)');
+    let r;
+    try {
+      r = await addPackage(msisdn, packageCode);
+    } catch (err) {
+      await entry(false, { packageCode, error: err.message });
+      throw new HttpError(502, `Could not reach SPNV: ${err.message}`);
+    }
+    await entry(r.ok, {
+      packageCode,
+      transactionId: r.transactionId,
+      httpStatus: r.status,
+      resultCode: r.code,
+      resultDesc: r.message,
+    });
+    return res.json({
+      ok: r.ok,
+      connected: true,
+      transactionId: r.transactionId,
+      message: r.message || (r.ok ? 'Package added' : `SPNV answered HTTP ${r.status}`),
+      response: r.response,
+    });
+  }
+
+  await entry(true, {});
   res.json({
     ok: true,
     logged: true,
     connected: false,
     message: 'Request recorded. The telecom connection is not enabled yet.',
   });
+}
+
+/** GET /ccare/vas/access — what the signed-in person may run on the Vas Service page. */
+export function vasAccess(req, res) {
+  res.json({ admin: isVasAdmin(req.me), staffOperations: STAFF_OPERATIONS });
 }
 
 // CCare accounts never see MyTPlus system entries (admin accounts, SQL, clean-up).

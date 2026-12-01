@@ -32,7 +32,8 @@ const router = Router();
 router.get('/brands', ccareController.brands);
 router.get('/users', validate({ query: listQuery }), asyncHandler(ccareController.list));
 router.get('/users/:id', asyncHandler(ccareController.get));
-// Vas Service operations: any signed-in CCare member (and admins) may run them.
+// Vas Service: staff may run the checks only, admins everything (see data/vas-permissions.js).
+router.get('/vas/access', ccareController.vasAccess);
 router.post('/vas/submit', validate({ body: vasSubmitSchema }), asyncHandler(ccareController.vasSubmit));
 
 // TPLUS service pages (Register E-SIM, Nice Number, Pool, Import IMSI). Example

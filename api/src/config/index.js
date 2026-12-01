@@ -81,7 +81,7 @@ const schema = z.object({
   // SMS texts. {code} = the 6-digit OTP, {minutes} = how long it is valid,
   // {password} = the new password, {name} = the username.
   SMS_OTP_TEMPLATE: z.string().default('OTP: {code} ເພື່ອເຂົ້າລະບົບເວັບ Ccare ນັ້ນເຈົ້າ.'),
-  SMS_PASSWORD_TEMPLATE: z.string().default('NewPassword: {password}'),
+  SMS_PASSWORD_TEMPLATE: z.string().default('NewPassword: {password} ເພື່ອເຂົ້າລະບົບ Ccare ນັ້ນ'),
   // Temporary: when the NewPassword SMS fails, show the password once to the
   // admin instead (logged). For use until the gateway accepts this server.
   SMS_PASSWORD_FALLBACK: z
@@ -92,6 +92,12 @@ const schema = z.object({
   SMS_PASSWORD_APIKEY: z.string().default(''),
   SMS_PASSWORD_USER: z.string().default(''),
   SMS_PASSWORD_FROM: z.string().default(''),
+  // CCare Vas Service → Package: SPNV AddPackage (empty URL = only log the request).
+  SPNV_ADDPACKAGE_URL: z.string().default(''),
+  SPNV_APIKEY: z.string().default(''),
+  SPNV_CHANNEL: z.string().default('PromosoinPT'),
+  SPNV_ORDER_DESC: z.string().default('APITPLUS'),
+  SPNV_REFILL_STOP_TIME: z.string().default('2037-01-01T23:59:59.0000000+07:00'),
   OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
   OTP_LENGTH: z.coerce.number().int().min(4).max(8).default(6),
   // Comma-separated phone numbers that always receive a REAL SMS while testing;
@@ -120,9 +126,15 @@ const schema = z.object({
   // Creating / editing pictures (needs billing on the key: no free quota for image models).
   GEMINI_IMAGE_MODELS: z.string().default('gemini-3.1-flash-image,gemini-2.5-flash-image'),
   // true: no "thinking", so answers start in ~2-3 s like the Gemini website.
-  GEMINI_FAST: z.string().default('true').transform((v) => v !== 'false'),
+  GEMINI_FAST: z
+    .string()
+    .default('true')
+    .transform((v) => v !== 'false'),
   // Outside questions may use Google Search for up-to-date answers.
-  GEMINI_SEARCH: z.string().default('true').transform((v) => v !== 'false'),
+  GEMINI_SEARCH: z
+    .string()
+    .default('true')
+    .transform((v) => v !== 'false'),
   OPENAI_API_KEY: z.string().default(''),
   OPENAI_MODEL: z.string().default('gpt-4o-mini'),
   ANTHROPIC_API_KEY: z.string().default(''),
@@ -210,6 +222,15 @@ export const config = Object.freeze({
     user: env.SMS_PASSWORD_USER || env.SMS_USER,
     from: env.SMS_PASSWORD_FROM || env.SMS_FROM,
     countryCode: env.SMS_COUNTRY_CODE,
+  }),
+  // SPNV AddPackage for the CCare Vas Service "Package" card.
+  spnv: Object.freeze({
+    enabled: !!env.SPNV_ADDPACKAGE_URL,
+    addPackageUrl: env.SPNV_ADDPACKAGE_URL,
+    apiKey: env.SPNV_APIKEY,
+    channel: env.SPNV_CHANNEL,
+    orderDesc: env.SPNV_ORDER_DESC,
+    refillStopTime: env.SPNV_REFILL_STOP_TIME,
   }),
   otp: Object.freeze({
     ttlMs: env.OTP_TTL_SECONDS * 1000,
