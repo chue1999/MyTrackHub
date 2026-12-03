@@ -197,7 +197,10 @@ export async function getPackageStats(query) {
              ${pj('purchase.forNumber')} AS for_number,
              ${money(pj('purchase.price'))} AS price
         FROM events e
-       WHERE e.type = 'api' AND e.name LIKE '%RegisterPackage%' AND e.occurred_at BETWEEN :since AND :until
+       WHERE e.type = 'api' AND e.name LIKE '%RegisterPackage%'
+         -- QueryRegisterPackageHistory only reads the purchase history: not a purchase.
+         AND e.name NOT LIKE '%QueryRegisterPackage%'
+         AND e.occurred_at BETWEEN :since AND :until
     )`;
   const q = (sql, extra = {}) => select(`${base} ${sql}`, { since, until, today, ...extra });
   const ok = isTrue('success');
