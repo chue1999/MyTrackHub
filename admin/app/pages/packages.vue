@@ -130,7 +130,18 @@ const purchaseHeaders = [
   { title: 'Paid with', key: 'channel', sortable: false },
   { title: 'Price', key: 'price', sortable: false, align: 'end' as const },
   { title: 'Result', key: 'success', sortable: false, align: 'center' as const, width: 110 },
+  // Why a purchase failed, with the balance before it (auto width).
+  { title: 'Details', key: 'why', sortable: false, minWidth: 280 },
 ]
+
+/** Failed purchase: balance vs price → short / enough / unknown. */
+function balanceCheck(p: Purchase) {
+  const bal = p.balanceBefore?.amount
+  if (bal == null) return null
+  if (p.price == null) return { bal, price: null, short: null, pct: 100 }
+  const short = p.price > bal ? p.price - bal : 0
+  return { bal, price: p.price, short, pct: Math.max(4, Math.min(100, Math.round((bal / (p.price || 1)) * 100))) }
+}
 
 function openPurchase(_: unknown, { item }: { item: Purchase }) {
   navigateTo(`/events/${item.id}`)
@@ -353,24 +364,47 @@ function openPurchase(_: unknown, { item }: { item: Purchase }) {
               {{ item.success ? 'Success' : 'Failed' }}
             </v-chip>
             <span v-else class="text-medium-emphasis">—</span>
-            <div v-if="item.success === false" class="fail-why">
-              <div v-if="item.result" class="text-error">{{ item.result }}</div>
-              <template v-if="item.balanceBefore">
-                <div>
-                  Balance: <strong>{{ formatMoney(item.balanceBefore.amount) }}</strong>
-                  <template v-if="item.price != null">
-                    · needs <strong>{{ formatMoney(item.price) }}</strong></template
-                  >
+          </template>
+          <template #item.why="{ item }">
+            <div v-if="item.success === false" class="why">
+              <div v-if="item.result" class="why-reason">
+                <v-icon icon="mdi-alert-circle-outline" size="15" />
+                <span>{{ item.result }}</span>
+              </div>
+              <template v-if="balanceCheck(item)">
+                <div class="why-money">
+                  <div class="why-cell">
+                    <span class="why-label">Balance</span>
+                    <span class="why-value">{{ formatMoney(balanceCheck(item)!.bal) }}</span>
+                  </div>
+                  <div v-if="balanceCheck(item)!.price != null" class="why-cell">
+                    <span class="why-label">Needs</span>
+                    <span class="why-value">{{ formatMoney(balanceCheck(item)!.price) }}</span>
+                  </div>
+                  <div v-if="balanceCheck(item)!.short" class="why-cell short">
+                    <span class="why-label">Short by</span>
+                    <span class="why-value">{{ formatMoney(balanceCheck(item)!.short) }}</span>
+                  </div>
+                  <div v-else-if="balanceCheck(item)!.price != null" class="why-cell ok">
+                    <span class="why-label">Balance</span>
+                    <span class="why-value">Enough</span>
+                  </div>
                 </div>
-                <div v-if="item.price != null && item.price > item.balanceBefore.amount" class="text-error font-weight-bold">
-                  Short by {{ formatMoney(item.price - item.balanceBefore.amount) }}
+                <div v-if="balanceCheck(item)!.price != null" class="why-bar">
+                  <div
+                    class="why-bar-fill"
+                    :class="balanceCheck(item)!.short ? 'short' : 'ok'"
+                    :style="{ width: `${balanceCheck(item)!.pct}%` }"
+                  />
                 </div>
-                <div v-if="item.balanceBefore.at" class="text-medium-emphasis">
-                  balance seen {{ formatTime(item.balanceBefore.at) }}
+                <div v-if="item.balanceBefore?.at" class="why-seen">
+                  <v-icon icon="mdi-clock-outline" size="12" /> balance seen in the app at
+                  {{ formatTime(item.balanceBefore.at) }}
                 </div>
               </template>
-              <div v-else class="text-medium-emphasis">Balance not known</div>
+              <div v-else class="why-seen">Balance not known (the app had not loaded it)</div>
             </div>
+            <span v-else class="text-medium-emphasis">—</span>
           </template>
           <template #no-data>
             <div class="py-8 text-medium-emphasis">No purchases in the {{ periodText }}</div>
@@ -417,12 +451,79 @@ function openPurchase(_: unknown, { item }: { item: Purchase }) {
 </template>
 
 <style scoped>
-.fail-why {
-  font-size: 0.75rem;
+.why {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  min-width: 260px;
+}
+.why-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
   line-height: 1.35;
-  margin-top: 4px;
-  max-width: 240px;
-  white-space: normal;
+  color: rgb(var(--v-theme-error));
+}
+.why-reason .v-icon {
+  margin-top: 1px;
+  flex: none;
+}
+.why-money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.why-cell {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  min-width: 84px;
+}
+.why-cell.short {
+  background: rgba(var(--v-theme-error), 0.14);
+  color: rgb(var(--v-theme-error));
+}
+.why-cell.ok {
+  background: rgba(var(--v-theme-success), 0.14);
+  color: rgb(var(--v-theme-success));
+}
+.why-label {
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.7;
+}
+.why-value {
+  font-size: 0.85rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.why-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(var(--v-theme-on-surface), 0.1);
+  overflow: hidden;
+  max-width: 320px;
+}
+.why-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+}
+.why-bar-fill.short {
+  background: rgb(var(--v-theme-error));
+}
+.why-bar-fill.ok {
+  background: rgb(var(--v-theme-success));
+}
+.why-seen {
+  font-size: 0.72rem;
+  color: rgba(var(--v-theme-on-surface), 0.55);
 }
 .range {
   display: flex;
