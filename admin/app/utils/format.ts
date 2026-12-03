@@ -160,6 +160,10 @@ export interface SummaryRow {
   value: string
   icon: string
   strong?: boolean
+  /** Small second line under the value. */
+  sub?: string
+  /** Colour of the value. */
+  tone?: 'error' | 'success' | 'warning'
 }
 
 type Ev = {
@@ -184,8 +188,15 @@ export function apiSummary(e: Ev): SummaryRow[] {
         .replace(/^0/, ''),
     )
   const rows: SummaryRow[] = []
-  const add = (label: string, value: unknown, icon: string, strong = false) => {
-    if (value !== undefined && value !== null && value !== '') rows.push({ label, value: String(value), icon, strong })
+  const add = (
+    label: string,
+    value: unknown,
+    icon: string,
+    strong = false,
+    extra: Pick<SummaryRow, 'sub' | 'tone'> = {},
+  ) => {
+    if (value !== undefined && value !== null && value !== '')
+      rows.push({ label, value: String(value), icon, strong, ...extra })
   }
 
   switch (endpoint) {
@@ -228,12 +239,11 @@ export function apiSummary(e: Ev): SummaryRow[] {
   const purchase = e.properties?.purchase as JsonRecord | undefined
   if (purchase && endpoint.startsWith('RegisterPackage')) {
     rows.length = 0
-    add(
-      'Package',
-      [purchase.name || purchase.code, purchase.net, purchase.duration].filter(Boolean).join(' · '),
-      'mdi-package-variant',
-      true,
-    )
+    add('Package', purchase.name || purchase.code, 'mdi-package-variant', true, {
+      sub: [purchase.name && purchase.code ? `Code ${purchase.code}` : null, purchase.net, purchase.duration]
+        .filter(Boolean)
+        .join(' · '),
+    })
     add('Price', purchase.price != null ? formatMoney(purchase.price) : null, 'mdi-cash', true)
     add(
       'Paid with',
@@ -244,12 +254,15 @@ export function apiSummary(e: Ev): SummaryRow[] {
     // Failed (e.g. "balance is not enough"): what they had, and how much was missing.
     const bal = e.balanceBefore
     if (e.success === false && bal) {
-      const at = bal.at ? ` (seen ${new Date(bal.at).toLocaleTimeString('en-GB')})` : ''
-      add('Balance before', `${formatMoney(bal.amount)}${at}`, 'mdi-wallet-outline', true)
       const price = Number(purchase.price)
-      if (Number.isFinite(price) && price > bal.amount) {
-        add('Short by', formatMoney(price - bal.amount), 'mdi-cash-remove', true)
-      }
+      const known = purchase.price != null && Number.isFinite(price)
+      const short = known && price > bal.amount
+      add('Balance before', formatMoney(bal.amount), 'mdi-wallet-outline', true, {
+        sub: bal.at ? `seen in the app at ${new Date(bal.at).toLocaleTimeString('en-GB')}` : undefined,
+        tone: short ? 'warning' : undefined,
+      })
+      if (short) add('Short by', formatMoney(price - bal.amount), 'mdi-cash-remove', true, { tone: 'error' })
+      else if (known) add('Balance check', 'Enough', 'mdi-check-circle-outline', true, { tone: 'success', sub: 'Failed for another reason' })
     }
   }
   if (body.GiftCode) {

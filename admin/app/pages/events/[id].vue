@@ -239,14 +239,25 @@ useHead(() => ({ title: e.value ? eventTitle(e.value) : 'Action' }))
         <v-card-item prepend-icon="mdi-swap-horizontal">
           <v-card-title class="font-weight-bold">Summary</v-card-title>
         </v-card-item>
-        <div class="facts">
-          <div v-for="row in summary" :key="row.label" class="fact">
-            <v-icon :icon="row.icon" size="24" class="text-medium-emphasis" />
-            <div>
-              <div class="fact-label">{{ row.label }}</div>
-              <div :class="row.strong ? 'fact-big' : 'fact-value'">{{ row.value }}</div>
-            </div>
-          </div>
+        <div class="sum-wrap">
+          <table class="sum-table">
+            <thead>
+              <tr>
+                <th v-for="row in summary" :key="row.label">
+                  <v-icon :icon="row.icon" size="15" />
+                  <span>{{ row.label }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td v-for="row in summary" :key="row.label" :class="row.tone ? `tone-${row.tone}` : ''">
+                  <div :class="row.strong ? 'sum-big' : 'sum-value'">{{ row.value }}</div>
+                  <div v-if="row.sub" class="sum-sub">{{ row.sub }}</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </v-card>
 
@@ -546,38 +557,66 @@ useHead(() => ({ title: e.value ? eventTitle(e.value) : 'Action' }))
   font-size: 1.5rem;
 }
 
-/* summary */
-.facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
-  gap: 12px;
-  padding: 0 16px 16px;
-}
-.fact {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 16px 18px;
+/* summary: one-row data table */
+.sum-wrap {
+  margin: 0 16px 16px;
+  overflow-x: auto;
   border-radius: 14px;
-  background: rgba(var(--v-theme-on-surface), 0.04);
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
 }
-.fact > div {
-  min-width: 0;
+.sum-table {
+  width: 100%;
+  border-collapse: collapse;
 }
-.fact-label {
-  font-size: 0.82rem;
-  color: rgba(var(--v-theme-on-surface), 0.6);
-}
-.fact-big {
-  font-size: 1.5rem;
-  font-weight: 900;
+.sum-table th {
+  text-align: left;
+  padding: 10px 18px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+  background: rgba(var(--v-theme-on-surface), 0.035);
+  border-bottom: 1px solid rgba(var(--v-theme-on-surface), 0.08);
 }
-.fact-value {
-  font-size: 1.05rem;
+.sum-table th .v-icon {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+.sum-table td {
+  padding: 14px 18px;
+  vertical-align: top;
+  white-space: nowrap;
+}
+.sum-table td + td,
+.sum-table th + th {
+  border-left: 1px solid rgba(var(--v-theme-on-surface), 0.06);
+}
+.sum-big {
+  font-size: 1.2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.sum-value {
+  font-size: 0.95rem;
   font-weight: 600;
+}
+.sum-sub {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  color: rgba(var(--v-theme-on-surface), 0.55);
+}
+.sum-table td.tone-error {
+  background: rgba(var(--v-theme-error), 0.1);
+  color: rgb(var(--v-theme-error));
+}
+.sum-table td.tone-warning {
+  color: rgb(var(--v-theme-warning));
+}
+.sum-table td.tone-success {
+  background: rgba(var(--v-theme-success), 0.1);
+  color: rgb(var(--v-theme-success));
 }
 
 /* technical */
