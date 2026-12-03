@@ -10,10 +10,6 @@ interface UserDetail {
   lastLocation?: { ip: string; lastAt: string; geo: GeoInfo | null } | null
 }
 const openIp = ref<string | null>(null)
-const mapLink = (g?: GeoInfo | null) =>
-  g?.lat != null && g?.lon != null
-    ? `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=6/${g.lat}/${g.lon}`
-    : null
 
 const api = useApi()
 const route = useRoute()
@@ -358,48 +354,46 @@ useLive().onEvents(({ user, events: incoming }) => {
             <v-card-text v-else-if="!detail.locations.length" class="text-body-2 text-medium-emphasis pt-0">
               No IP address recorded for this user yet.
             </v-card-text>
-            <v-list v-else density="compact">
-              <v-list-item
-                v-for="l in detail.locations"
-                :key="l.ip"
-                link
-                @click="openIp = l.ip"
-                :prepend-icon="
-                  l.geo?.private
-                    ? 'mdi-lan'
-                    : l.geo?.country && l.geo.country !== 'LA'
-                      ? 'mdi-airplane'
-                      : 'mdi-map-marker-outline'
-                "
-              >
-                <v-list-item-title class="font-weight-medium">
-                  {{ l.geo?.label || 'Unknown location' }}
-                  <v-chip
-                    v-if="l.geo?.country && l.geo.country !== 'LA'"
-                    size="x-small"
-                    color="warning"
-                    variant="tonal"
-                    class="ml-1"
-                    >Abroad</v-chip
-                  >
-                </v-list-item-title>
-                <v-list-item-subtitle>
-                  <span class="text-mono">{{ l.ip }}</span> · {{ l.events.toLocaleString() }} actions · last
-                  {{ timeAgo(l.lastAt) }}
-                </v-list-item-subtitle>
-                <template v-if="mapLink(l.geo)" #append>
-                  <v-btn
-                    :href="mapLink(l.geo)!"
-                    @click.stop
-                    target="_blank"
-                    icon="mdi-map-outline"
-                    size="small"
-                    variant="text"
-                    title="Show on map"
+            <div v-else class="loc-list">
+              <button v-for="l in detail.locations" :key="l.ip" type="button" class="loc-row" @click="openIp = l.ip">
+                <span
+                  class="loc-icon"
+                  :class="l.geo?.private ? 'lan' : l.geo?.country && l.geo.country !== 'LA' ? 'abroad' : 'home'"
+                >
+                  <v-icon
+                    :icon="
+                      l.geo?.private
+                        ? 'mdi-lan'
+                        : l.geo?.country && l.geo.country !== 'LA'
+                          ? 'mdi-airplane'
+                          : 'mdi-map-marker-outline'
+                    "
+                    size="18"
                   />
-                </template>
-              </v-list-item>
-            </v-list>
+                </span>
+                <span class="loc-main">
+                  <span class="loc-title">
+                    {{ l.geo?.label || 'Unknown location' }}
+                    <v-chip
+                      v-if="l.geo?.country && l.geo.country !== 'LA'"
+                      size="x-small"
+                      color="warning"
+                      variant="tonal"
+                      class="ml-1"
+                      >Abroad?</v-chip
+                    >
+                  </span>
+                  <span class="loc-sub">
+                    <span class="text-mono">{{ l.ip }}</span> · {{ l.events.toLocaleString() }} actions · last
+                    {{ timeAgo(l.lastAt) }}
+                  </span>
+                </span>
+                <span class="loc-go">
+                  Details
+                  <v-icon icon="mdi-chevron-right" size="18" />
+                </span>
+              </button>
+            </div>
           </v-card>
         </v-col>
 
@@ -483,6 +477,76 @@ useLive().onEvents(({ user, events: incoming }) => {
 </template>
 
 <style scoped>
+.loc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+.loc-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(var(--v-theme-on-surface), 0.1);
+  background: rgba(var(--v-theme-on-surface), 0.03);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+.loc-row:hover {
+  background: rgba(var(--v-theme-primary), 0.08);
+  border-color: rgba(var(--v-theme-primary), 0.5);
+  transform: translateY(-1px);
+}
+.loc-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+}
+.loc-icon.home {
+  background: rgba(var(--v-theme-success), 0.14);
+  color: rgb(var(--v-theme-success));
+}
+.loc-icon.abroad {
+  background: rgba(var(--v-theme-warning), 0.16);
+  color: rgb(var(--v-theme-warning));
+}
+.loc-icon.lan {
+  background: rgba(var(--v-theme-on-surface), 0.08);
+}
+.loc-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.loc-title {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.loc-sub {
+  font-size: 0.75rem;
+  color: rgba(var(--v-theme-on-surface), 0.6);
+}
+.loc-go {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: rgb(var(--v-theme-primary));
+}
 .uf-list {
   padding: 0 12px 12px;
   display: flex;
