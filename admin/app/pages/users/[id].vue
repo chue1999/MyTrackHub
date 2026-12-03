@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import type { AppUser, Paged, TrackedEvent } from '~/types/api'
+import type { AppUser, GeoInfo, Paged, TrackedEvent } from '~/types/api'
 
 interface UserDetail {
   user: AppUser
   summary: { totalEvents: number; screenViews: number; taps: number; sessions: number; failed: number }
   topScreens: { name: string; count: number }[]
   devices: { deviceId: string; deviceModel: string | null; platform: string | null; lastUsedAt: string }[]
+  locations?: { ip: string; events: number; firstAt: string; lastAt: string; geo: GeoInfo | null }[]
+  lastLocation?: { ip: string; lastAt: string; geo: GeoInfo | null } | null
 }
+const mapLink = (g?: GeoInfo | null) =>
+  g?.lat != null && g?.lon != null
+    ? `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=6/${g.lat}/${g.lon}`
+    : null
 
 const api = useApi()
 const route = useRoute()
@@ -334,6 +340,54 @@ useLive().onEvents(({ user, events: incoming }) => {
                 :title="d.deviceModel || d.deviceId"
                 :subtitle="`Last used ${timeAgo(d.lastUsedAt)}`"
               />
+            </v-list>
+          </v-card>
+
+          <v-card v-if="detail.locations?.length" class="bordered mt-3">
+            <v-card-item prepend-icon="mdi-map-marker-radius-outline">
+              <v-card-title class="text-subtitle-1 font-weight-bold">Locations (from IP)</v-card-title>
+              <v-card-subtitle>
+                Rough: mobile networks share IPs, so in Laos this is usually the country only
+              </v-card-subtitle>
+            </v-card-item>
+            <v-list density="compact">
+              <v-list-item
+                v-for="l in detail.locations"
+                :key="l.ip"
+                :prepend-icon="
+                  l.geo?.private
+                    ? 'mdi-lan'
+                    : l.geo?.country && l.geo.country !== 'LA'
+                      ? 'mdi-airplane'
+                      : 'mdi-map-marker-outline'
+                "
+              >
+                <v-list-item-title class="font-weight-medium">
+                  {{ l.geo?.label || 'Unknown location' }}
+                  <v-chip
+                    v-if="l.geo?.country && l.geo.country !== 'LA'"
+                    size="x-small"
+                    color="warning"
+                    variant="tonal"
+                    class="ml-1"
+                    >Abroad</v-chip
+                  >
+                </v-list-item-title>
+                <v-list-item-subtitle>
+                  <span class="text-mono">{{ l.ip }}</span> · {{ l.events.toLocaleString() }} actions · last
+                  {{ timeAgo(l.lastAt) }}
+                </v-list-item-subtitle>
+                <template v-if="mapLink(l.geo)" #append>
+                  <v-btn
+                    :href="mapLink(l.geo)!"
+                    target="_blank"
+                    icon="mdi-map-outline"
+                    size="small"
+                    variant="text"
+                    title="Show on map"
+                  />
+                </template>
+              </v-list-item>
             </v-list>
           </v-card>
         </v-col>

@@ -13,7 +13,9 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1); // real client IP behind one reverse proxy (nginx, load balancer)
+  // Real client IP: trust every internal hop (nginx, Apigee gateway on 172.28.x,
+  // load balancers) so req.ip is the first public address in X-Forwarded-For.
+  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
 
   app.use(helmet());
   app.use(

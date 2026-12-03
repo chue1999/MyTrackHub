@@ -173,6 +173,21 @@ export interface CcareSignIns extends CcareSignInFacts {
   sessionHours: number
 }
 
+/** Rough location from an IP (looked up offline on the server). */
+export interface GeoInfo {
+  ip: string
+  private: boolean
+  country?: string
+  countryName?: string
+  region?: string | null
+  city?: string | null
+  lat?: number | null
+  lon?: number | null
+  timezone?: string | null
+  radiusKm?: number | null
+  label: string
+}
+
 /** Headline numbers for the Users page. */
 export interface UserCounts {
   total: number

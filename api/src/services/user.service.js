@@ -2,6 +2,7 @@ import { Op, QueryTypes } from 'sequelize';
 import { isMssql, sequelize } from '../db/index.js';
 import { AppUser } from '../models/index.js';
 import { HttpError } from '../utils/http-error.js';
+import { geoOf } from '../utils/geo.js';
 import { isUuid, likePattern, period, phoneDigits } from '../utils/query.js';
 import { countIf, isFalse, jsonLength, limit, top } from '../utils/sql.js';
 
@@ -108,7 +109,7 @@ async function findUser(id) {
 export async function getUserDetail(id) {
   const user = await findUser(id);
   const replacements = { id: user.id };
-  const [[summary], topScreens, devices] = await Promise.all([
+  const [[summary], topScreens, devices, ips] = await Promise.all([
     sequelize.query(
       `SELECT CAST(COUNT(*) AS int) AS "totalEvents",
               ${countIf("type = 'screen_view'")} AS "screenViews",
@@ -132,8 +133,17 @@ export async function getUserDetail(id) {
         ORDER BY "lastUsedAt" DESC ${limit(10)}`,
       { replacements, type: QueryTypes.SELECT },
     ),
+    // Where the app was used from (IP → rough location, looked up offline).
+    sequelize.query(
+      `SELECT ${top(20)} ip AS "ip", CAST(COUNT(*) AS int) AS "events",
+              MIN(occurred_at) AS "firstAt", MAX(occurred_at) AS "lastAt"
+         FROM events WHERE user_id = :id AND ip IS NOT NULL
+        GROUP BY ip ORDER BY "lastAt" DESC ${limit(20)}`,
+      { replacements, type: QueryTypes.SELECT },
+    ),
   ]);
-  return { user, summary, topScreens, devices };
+  const locations = ips.map((r) => ({ ...r, geo: geoOf(r.ip) }));
+  return { user, summary, topScreens, devices, locations, lastLocation: locations[0] ?? null };
 }
 
 /** Staff can correct the name or keep a note. */

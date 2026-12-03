@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrackedEvent, JsonRecord } from '~/types/api'
+import type { GeoInfo, TrackedEvent, JsonRecord } from '~/types/api'
 
 const api = useApi()
 const route = useRoute()
@@ -71,6 +71,10 @@ const techItems = computed<TechItem[]>(() => {
   }
   add('Device', [ev.deviceModel, ev.platform].filter(Boolean).join(' · '), 'mdi-cellphone-information')
   add('App version', ev.appVersion && `v${ev.appVersion}`, 'mdi-application-outline')
+  // Where it came from: IP + rough location (country; city when known).
+  const geo = (ev as typeof ev & { geo?: GeoInfo | null }).geo
+  add('IP address', (ev as typeof ev & { ip?: string | null }).ip, 'mdi-ip-network-outline', { mono: true })
+  add('Location (from IP)', geo?.label, geo?.private ? 'mdi-lan' : 'mdi-map-marker-outline')
   add('Date & time', `${formatDateLong(ev.occurredAt)}, ${formatTime(ev.occurredAt)}`, 'mdi-calendar-clock', {
     wide: true,
   })

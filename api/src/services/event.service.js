@@ -3,6 +3,7 @@ import { isMssql, sequelize } from '../db/index.js';
 import { AppUser, Event, EVENT_TYPES } from '../models/index.js';
 import { HttpError } from '../utils/http-error.js';
 import { balanceBefore as balanceBefore_ } from './stats.service.js';
+import { geoOf } from '../utils/geo.js';
 import { dateBounds, isUuid, likePattern, phoneDigits, searchTimeRange } from '../utils/query.js';
 
 /** The activity log: one user's timeline or the global explorer. */
@@ -99,9 +100,11 @@ export async function getEvent(id) {
  * events are returned unchanged.
  */
 async function withBalance(event) {
+  // Rough location from the IP (offline lookup), for every event.
+  const out = { ...event.toJSON(), geo: geoOf(event.ip) };
   const purchase = event.properties?.purchase;
-  if (event.type !== 'api' || !purchase || event.success !== false) return event;
+  if (event.type !== 'api' || !purchase || event.success !== false) return out;
   const sent = purchase.balance != null ? { amount: Number(purchase.balance), at: purchase.balanceAt ?? null } : null;
-  const balanceBefore = sent ?? (await balanceBefore_(event.userId, event.occurredAt).catch(() => null));
-  return { ...event.toJSON(), balanceBefore };
+  out.balanceBefore = sent ?? (await balanceBefore_(event.userId, event.occurredAt).catch(() => null));
+  return out;
 }
