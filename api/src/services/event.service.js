@@ -83,19 +83,25 @@ export async function listEvents(query, { page, pageSize, offset }) {
     offset,
     include: includeUser,
   });
-  return { items: rows, total: count, page, pageSize };
+  return { items: await Promise.all(rows.map(withBalance)), total: count, page, pageSize };
 }
 
 /** One event, for the details page. */
 export async function getEvent(id) {
   const event = /^\d{1,18}$/.test(String(id)) ? await Event.findByPk(id, { include: includeUser }) : null;
   if (!event) throw HttpError.notFound('Action not found');
-  // A package purchase that failed: what the customer had on their balance.
+  return withBalance(event);
+}
+
+/**
+ * A package purchase that failed: adds what the customer had on their balance
+ * just before (sent by the app, else their last QueryCustomerInfo). Other
+ * events are returned unchanged.
+ */
+async function withBalance(event) {
   const purchase = event.properties?.purchase;
-  if (event.type === 'api' && purchase && event.success === false) {
-    const sent = purchase.balance != null ? { amount: Number(purchase.balance), at: purchase.balanceAt ?? null } : null;
-    const balanceBefore = sent ?? (await balanceBefore_(event.userId, event.occurredAt).catch(() => null));
-    return { ...event.toJSON(), balanceBefore };
-  }
-  return event;
+  if (event.type !== 'api' || !purchase || event.success !== false) return event;
+  const sent = purchase.balance != null ? { amount: Number(purchase.balance), at: purchase.balanceAt ?? null } : null;
+  const balanceBefore = sent ?? (await balanceBefore_(event.userId, event.occurredAt).catch(() => null));
+  return { ...event.toJSON(), balanceBefore };
 }

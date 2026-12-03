@@ -7,6 +7,24 @@ const props = defineProps<{
   loading?: boolean
   showUser?: boolean
 }>()
+/** HTTP status, result code and network error of a failed call, as small tags. */
+function failCodes(e: TrackedEvent) {
+  const pr = (e.properties ?? {}) as JsonRecord
+  const out: string[] = []
+  if (pr.status != null) out.push(`HTTP ${pr.status}`)
+  if (pr.resultCode != null) out.push(`Code ${pr.resultCode}`)
+  if (pr.error) out.push(String(pr.error))
+  if (pr.ms != null) out.push(`${pr.ms} ms`)
+  return out
+}
+/** Failed purchase: balance before vs package price. */
+function balanceOf(e: TrackedEvent) {
+  const b = (e as TrackedEvent & { balanceBefore?: { amount: number } | null }).balanceBefore
+  if (!b) return null
+  const raw = ((e.properties ?? {}) as JsonRecord).purchase as JsonRecord | undefined
+  const price = raw?.price != null && Number.isFinite(Number(raw.price)) ? Number(raw.price) : null
+  return { bal: b.amount, price, short: price != null && price > b.amount ? price - b.amount : 0 }
+}
 const page = defineModel<number>('page', { default: 1 })
 const pageSize = defineModel<number>('pageSize', { default: 50 })
 
@@ -107,11 +125,26 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
       <template #item.details="{ item }">
         <div class="py-2">
           <div v-if="item.type === 'api' && apiSummaryLine(item)" class="summary">{{ apiSummaryLine(item) }}</div>
+          <!-- failed: why, in full, plus codes and (purchases) the balance -->
+          <div v-if="item.success === false" class="fail">
+            <div class="fail-reason">
+              <v-icon icon="mdi-alert-circle-outline" size="15" />
+              <span>{{ item.result || 'Failed (no message from the server)' }}</span>
+            </div>
+            <div v-if="failCodes(item).length" class="fail-codes">
+              <span v-for="c in failCodes(item)" :key="c" class="fail-code">{{ c }}</span>
+            </div>
+            <div v-if="balanceOf(item)" class="fail-money">
+              <span class="fm">Balance <b>{{ formatMoney(balanceOf(item)!.bal) }}</b></span>
+              <span v-if="balanceOf(item)!.price != null" class="fm">Needs <b>{{ formatMoney(balanceOf(item)!.price) }}</b></span>
+              <span v-if="balanceOf(item)!.short" class="fm short">Short by <b>{{ formatMoney(balanceOf(item)!.short) }}</b></span>
+              <span v-else-if="balanceOf(item)!.price != null" class="fm ok">Balance enough</span>
+            </div>
+          </div>
           <div
-            v-if="item.result"
-            class="text-body-2 text-truncate"
+            v-else-if="item.result"
+            class="text-body-2 text-truncate text-medium-emphasis"
             style="max-width: 360px"
-            :class="item.success === false ? 'text-error' : 'text-medium-emphasis'"
           >
             {{ item.result }}
           </div>
@@ -165,6 +198,59 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
 </template>
 
 <style scoped>
+.fail {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 2px 0 4px;
+  max-width: 460px;
+}
+.fail-reason {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  color: rgb(var(--v-theme-error));
+}
+.fail-reason .v-icon {
+  margin-top: 2px;
+  flex: none;
+}
+.fail-codes,
+.fail-money {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.fail-code {
+  font-family: Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-on-surface), 0.07);
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+.fm {
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(var(--v-theme-on-surface), 0.06);
+  white-space: nowrap;
+}
+.fm b {
+  font-variant-numeric: tabular-nums;
+}
+.fm.short {
+  background: rgba(var(--v-theme-error), 0.14);
+  color: rgb(var(--v-theme-error));
+}
+.fm.ok {
+  background: rgba(var(--v-theme-success), 0.14);
+  color: rgb(var(--v-theme-success));
+}
 .event-table :deep(tbody tr) {
   cursor: pointer;
 }
