@@ -74,7 +74,13 @@ const techItems = computed<TechItem[]>(() => {
   // Where it came from: IP + rough location (country; city when known).
   const geo = (ev as typeof ev & { geo?: GeoInfo | null }).geo
   add('IP address', (ev as typeof ev & { ip?: string | null }).ip, 'mdi-ip-network-outline', { mono: true })
-  add('Location (from IP)', geo?.label, geo?.private ? 'mdi-lan' : 'mdi-map-marker-outline')
+  const ip = (ev as typeof ev & { ip?: string | null }).ip
+  add(
+    'Location (from IP)',
+    geo?.label ??
+      (!ip ? 'No IP recorded for this action' : 'Not looked up yet (update the API: npm install + restart)'),
+    geo?.private ? 'mdi-lan' : 'mdi-map-marker-outline',
+  )
   add('Date & time', `${formatDateLong(ev.occurredAt)}, ${formatTime(ev.occurredAt)}`, 'mdi-calendar-clock', {
     wide: true,
   })

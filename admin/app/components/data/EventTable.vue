@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrackedEvent, JsonRecord } from '~/types/api'
+import type { GeoInfo, TrackedEvent, JsonRecord } from '~/types/api'
 
 const props = defineProps<{
   items: TrackedEvent[]
@@ -7,6 +7,8 @@ const props = defineProps<{
   loading?: boolean
   showUser?: boolean
 }>()
+/** Rough location from the event's IP (sent by the API). */
+const geoOf = (e: TrackedEvent) => (e as TrackedEvent & { geo?: GeoInfo | null }).geo ?? null
 /** HTTP status, result code and network error of a failed call, as small tags. */
 function failCodes(e: TrackedEvent) {
   const pr = (e.properties ?? {}) as JsonRecord
@@ -97,9 +99,19 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
           <div style="min-width: 0">
             <div class="text-body-2 font-weight-medium text-truncate">{{ fullName(item.user) }}</div>
             <div class="text-caption text-medium-emphasis text-mono phone">{{ formatPhone(item.user.msisdn) }}</div>
+            <div v-if="geoOf(item)" class="text-caption text-medium-emphasis geo" :title="geoOf(item)!.ip">
+              <v-icon :icon="geoOf(item)!.private ? 'mdi-lan' : 'mdi-map-marker-outline'" size="12" />
+              {{ geoOf(item)!.private ? 'Internal IP' : geoOf(item)!.countryName || geoOf(item)!.label }}
+            </div>
           </div>
         </NuxtLink>
-        <span v-else class="text-caption text-medium-emphasis">Not logged in</span>
+        <div v-else>
+          <span class="text-caption text-medium-emphasis">Not logged in</span>
+          <div v-if="geoOf(item)" class="text-caption text-medium-emphasis geo" :title="geoOf(item)!.ip">
+            <v-icon :icon="geoOf(item)!.private ? 'mdi-lan' : 'mdi-map-marker-outline'" size="12" />
+            {{ geoOf(item)!.private ? 'Internal IP' : geoOf(item)!.countryName || geoOf(item)!.label }}
+          </div>
+        </div>
       </template>
 
       <!-- action -->
@@ -200,6 +212,11 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
 </template>
 
 <style scoped>
+.geo {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
 .fail {
   display: flex;
   flex-direction: column;

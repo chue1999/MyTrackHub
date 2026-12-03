@@ -343,14 +343,21 @@ useLive().onEvents(({ user, events: incoming }) => {
             </v-list>
           </v-card>
 
-          <v-card v-if="detail.locations?.length" class="bordered mt-3">
+          <v-card class="bordered mt-3">
             <v-card-item prepend-icon="mdi-map-marker-radius-outline">
               <v-card-title class="text-subtitle-1 font-weight-bold">Locations (from IP)</v-card-title>
               <v-card-subtitle>
                 Rough: mobile networks share IPs, so in Laos this is usually the country only
               </v-card-subtitle>
             </v-card-item>
-            <v-list density="compact">
+            <v-card-text v-if="!detail.locations" class="text-body-2 text-medium-emphasis pt-0">
+              The API on the server is not updated yet. Run <code>npm install</code> in <code>api</code> and restart
+              <code>mytrackhub-api</code>.
+            </v-card-text>
+            <v-card-text v-else-if="!detail.locations.length" class="text-body-2 text-medium-emphasis pt-0">
+              No IP address recorded for this user yet.
+            </v-card-text>
+            <v-list v-else density="compact">
               <v-list-item
                 v-for="l in detail.locations"
                 :key="l.ip"
