@@ -173,6 +173,7 @@ type Ev = {
   /** Failed purchases (event detail): the balance just before, from the API. */
   balanceBefore?: { amount: number; at: string | null } | null
   msisdn?: string | null
+  result?: string | null
   user?: { msisdn?: string | null } | null
 }
 
@@ -262,8 +263,48 @@ export function apiSummary(e: Ev): SummaryRow[] {
         tone: short ? 'warning' : undefined,
       })
       if (short) add('Short by', formatMoney(price - bal.amount), 'mdi-cash-remove', true, { tone: 'error' })
-      else if (known) add('Balance check', 'Enough', 'mdi-check-circle-outline', true, { tone: 'success', sub: 'Failed for another reason' })
+      else if (known)
+        add('Balance check', 'Enough', 'mdi-check-circle-outline', true, {
+          tone: 'success',
+          sub: 'Failed for another reason',
+        })
     }
+  }
+  // The one-time code the user typed (the app sends it masked: "••••56 (6 digits)").
+  const otpKey = Object.keys(body).find((k) => /^otp(_?code)?$/i.test(k))
+  if (otpKey) {
+    const raw = String(body[otpKey] ?? '')
+    const hidden = raw === '[hidden]'
+    add('OTP typed', hidden ? 'Hidden' : raw, 'mdi-message-lock-outline', true, {
+      sub: hidden
+        ? 'Older app version: the code was not recorded'
+        : e.success === true
+          ? 'Correct: accepted'
+          : e.success === false
+            ? 'Refused (wrong, expired or other error)'
+            : undefined,
+      tone: e.success === true ? 'success' : e.success === false ? 'error' : undefined,
+    })
+  }
+  // Money in the request, when no row above already shows it.
+  if (!rows.some((r) => ['Amount', 'Price'].includes(r.label))) {
+    const moneyKey = Object.keys(body).find((k) => /^(trans(fer)?_?)?amount$|^price$|^money$/i.test(k))
+    if (moneyKey && body[moneyKey] !== '' && body[moneyKey] != null)
+      add('Amount', formatMoney(body[moneyKey]), 'mdi-cash', true)
+  }
+  if (e.success === false && !rows.some((r) => r.label === 'Short by')) {
+    const pr = e.properties ?? {}
+    const codes = [
+      pr.status != null ? `HTTP ${pr.status}` : null,
+      pr.resultCode != null ? `code ${pr.resultCode}` : null,
+      pr.error ? String(pr.error) : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    add('Why it failed', e.result || 'No message from the server', 'mdi-alert-circle-outline', false, {
+      sub: codes || undefined,
+      tone: 'error',
+    })
   }
   if (body.GiftCode) {
     add('Gift code', body.GiftCode, 'mdi-gift-outline', true)
@@ -279,7 +320,7 @@ export function apiSummaryLine(e: Ev) {
   const get = (l: string) => r.find((x) => x.label === l)?.value
   if (get('To')) return [get('From'), '→', get('To'), get('Amount') && `· ${get('Amount')}`].filter(Boolean).join(' ')
   return r
-    .filter((x) => x.strong)
+    .filter((x) => x.strong && x.label !== 'Why it failed')
     .map((x) => `${x.label}: ${x.value}`)
     .join(' · ')
 }

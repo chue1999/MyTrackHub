@@ -135,17 +135,19 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
               <span v-for="c in failCodes(item)" :key="c" class="fail-code">{{ c }}</span>
             </div>
             <div v-if="balanceOf(item)" class="fail-money">
-              <span class="fm">Balance <b>{{ formatMoney(balanceOf(item)!.bal) }}</b></span>
-              <span v-if="balanceOf(item)!.price != null" class="fm">Needs <b>{{ formatMoney(balanceOf(item)!.price) }}</b></span>
-              <span v-if="balanceOf(item)!.short" class="fm short">Short by <b>{{ formatMoney(balanceOf(item)!.short) }}</b></span>
+              <span class="fm"
+                >Balance <b>{{ formatMoney(balanceOf(item)!.bal) }}</b></span
+              >
+              <span v-if="balanceOf(item)!.price != null" class="fm"
+                >Needs <b>{{ formatMoney(balanceOf(item)!.price) }}</b></span
+              >
+              <span v-if="balanceOf(item)!.short" class="fm short"
+                >Short by <b>{{ formatMoney(balanceOf(item)!.short) }}</b></span
+              >
               <span v-else-if="balanceOf(item)!.price != null" class="fm ok">Balance enough</span>
             </div>
           </div>
-          <div
-            v-else-if="item.result"
-            class="text-body-2 text-truncate text-medium-emphasis"
-            style="max-width: 360px"
-          >
+          <div v-else-if="item.result" class="text-body-2 text-truncate text-medium-emphasis" style="max-width: 360px">
             {{ item.result }}
           </div>
           <div v-if="item.type === 'api'" class="text-caption text-medium-emphasis text-mono">

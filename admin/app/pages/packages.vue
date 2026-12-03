@@ -63,7 +63,14 @@ const { data, pending, error, refresh } = await useAsyncData(
 )
 const refreshSoon = debounce(() => refresh(), 1500)
 useLive().onEvents(({ events }) => {
-  if (events.some((e) => (e.name.includes('RegisterPackage') && !e.name.includes('QueryRegisterPackage')) || e.name === 'active_packages')) refreshSoon()
+  if (
+    events.some(
+      (e) =>
+        (e.name.includes('RegisterPackage') && !e.name.includes('QueryRegisterPackage')) ||
+        e.name === 'active_packages',
+    )
+  )
+    refreshSoon()
 })
 
 const metric = ref<'revenue' | 'sold'>('revenue')
