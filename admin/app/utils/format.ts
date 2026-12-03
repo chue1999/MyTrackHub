@@ -165,6 +165,9 @@ export interface SummaryRow {
 type Ev = {
   name: string
   properties: JsonRecord
+  success?: boolean | null
+  /** Failed purchases (event detail): the balance just before, from the API. */
+  balanceBefore?: { amount: number; at: string | null } | null
   msisdn?: string | null
   user?: { msisdn?: string | null } | null
 }
@@ -238,6 +241,16 @@ export function apiSummary(e: Ev): SummaryRow[] {
       CHANNEL_META[purchase.channel]?.icon ?? 'mdi-wallet-outline',
     )
     add('For number', purchase.forNumber ? phone(purchase.forNumber) : me, 'mdi-cellphone')
+    // Failed (e.g. "balance is not enough"): what they had, and how much was missing.
+    const bal = e.balanceBefore
+    if (e.success === false && bal) {
+      const at = bal.at ? ` (seen ${new Date(bal.at).toLocaleTimeString('en-GB')})` : ''
+      add('Balance before', `${formatMoney(bal.amount)}${at}`, 'mdi-wallet-outline', true)
+      const price = Number(purchase.price)
+      if (Number.isFinite(price) && price > bal.amount) {
+        add('Short by', formatMoney(price - bal.amount), 'mdi-cash-remove', true)
+      }
+    }
   }
   if (body.GiftCode) {
     add('Gift code', body.GiftCode, 'mdi-gift-outline', true)

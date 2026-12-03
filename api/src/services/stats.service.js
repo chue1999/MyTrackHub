@@ -171,6 +171,35 @@ export async function getOverview(query) {
 }
 
 /**
+ * The customer's main balance (₭) just before a moment: the app records it
+ * each time a screen loads QueryCustomerInfo (Detail.TotalAmount). Used to
+ * show "had X ₭, needed Y ₭" when a purchase fails for lack of balance.
+ * Returns { amount, at } or null.
+ */
+export async function balanceBefore(userId, at) {
+  if (!userId || !at) return null;
+  const amount = money(json('e.properties', 'response.Detail.TotalAmount'));
+  const [row] = await select(
+    `SELECT ${top(1)} e.occurred_at AS "at", CAST(${amount} AS float) AS "amount"
+       FROM events e
+      WHERE e.user_id = :userId AND e.type = 'api' AND e.name LIKE '%QueryCustomerInfo'
+        AND e.occurred_at <= :at AND ${amount} IS NOT NULL
+      ORDER BY e.occurred_at DESC
+    ${limit(1)}`,
+    { userId, at: new Date(at).toISOString() },
+  );
+  return row ? { amount: Number(row.amount), at: row.at } : null;
+}
+
+/** Adds the balance before a purchase (app-sent, else looked up) to a failed row. */
+async function withBalance(p) {
+  if (p.success !== false) return p;
+  const sent = p.balance != null ? { amount: Number(p.balance), at: p.balanceAt ?? null } : null;
+  const b = sent ?? (await balanceBefore(p.userId, p.occurredAt).catch(() => null));
+  return { ...p, balanceBefore: b };
+}
+
+/**
  * Packages: purchases come from the app's RegisterPackage* API calls (price
  * attached by the app); data balance comes from each user's latest
  * active-packages snapshot.
@@ -195,7 +224,9 @@ export async function getPackageStats(query) {
              ${pj('purchase.duration')} AS duration,
              ${pj('purchase.forWhom')} AS for_whom,
              ${pj('purchase.forNumber')} AS for_number,
-             ${money(pj('purchase.price'))} AS price
+             ${money(pj('purchase.price'))} AS price,
+             ${money(pj('purchase.balance'))} AS balance,
+             ${pj('purchase.balanceAt')} AS balance_at
         FROM events e
        WHERE e.type = 'api' AND e.name LIKE '%RegisterPackage%'
          -- QueryRegisterPackageHistory only reads the purchase history: not a purchase.
@@ -237,7 +268,7 @@ export async function getPackageStats(query) {
     q(`SELECT ${top(15)} CAST(p.id AS varchar(20)) AS "id", p.occurred_at AS "occurredAt", p.success AS "success",
               p.result AS "result", p.channel AS "channel", p.code AS "code", p.name AS "name", p.net AS "net",
               p.duration AS "duration", CAST(p.price AS float) AS "price", p.for_whom AS "forWhom",
-              p.for_number AS "forNumber",
+              p.for_number AS "forNumber", CAST(p.balance AS float) AS "balance", p.balance_at AS "balanceAt",
               u.id AS "userId", u.msisdn AS "msisdn", u.first_name AS "firstName", u.last_name AS "lastName"
          FROM p LEFT JOIN app_users u ON u.id = p.user_id
         ORDER BY p.occurred_at DESC
@@ -274,7 +305,18 @@ export async function getPackageStats(query) {
       ${limit(10)}`,
   );
 
-  return { days, totals, today: todayTotals, byChannel, topPackages, daily, recent, data, inUse, lowData };
+  return {
+    days,
+    totals,
+    today: todayTotals,
+    byChannel,
+    topPackages,
+    daily,
+    recent: await Promise.all(recent.map(withBalance)),
+    data,
+    inUse,
+    lowData,
+  };
 }
 
 /**

@@ -16,6 +16,8 @@ interface Purchase {
   msisdn: string | null
   firstName: string | null
   lastName: string | null
+  /** Failed purchases: the customer's balance just before (₭). */
+  balanceBefore?: { amount: number; at: string | null } | null
 }
 interface PackageStats {
   days: number
@@ -342,6 +344,7 @@ function openPurchase(_: unknown, { item }: { item: Purchase }) {
           <template #item.success="{ item }">
             <v-chip
               v-if="item.success !== null"
+              :title="item.result || ''"
               size="small"
               :color="item.success ? 'success' : 'error'"
               variant="flat"
@@ -350,6 +353,24 @@ function openPurchase(_: unknown, { item }: { item: Purchase }) {
               {{ item.success ? 'Success' : 'Failed' }}
             </v-chip>
             <span v-else class="text-medium-emphasis">—</span>
+            <div v-if="item.success === false" class="fail-why">
+              <div v-if="item.result" class="text-error">{{ item.result }}</div>
+              <template v-if="item.balanceBefore">
+                <div>
+                  Balance: <strong>{{ formatMoney(item.balanceBefore.amount) }}</strong>
+                  <template v-if="item.price != null">
+                    · needs <strong>{{ formatMoney(item.price) }}</strong></template
+                  >
+                </div>
+                <div v-if="item.price != null && item.price > item.balanceBefore.amount" class="text-error font-weight-bold">
+                  Short by {{ formatMoney(item.price - item.balanceBefore.amount) }}
+                </div>
+                <div v-if="item.balanceBefore.at" class="text-medium-emphasis">
+                  balance seen {{ formatTime(item.balanceBefore.at) }}
+                </div>
+              </template>
+              <div v-else class="text-medium-emphasis">Balance not known</div>
+            </div>
           </template>
           <template #no-data>
             <div class="py-8 text-medium-emphasis">No purchases in the {{ periodText }}</div>
@@ -396,6 +417,13 @@ function openPurchase(_: unknown, { item }: { item: Purchase }) {
 </template>
 
 <style scoped>
+.fail-why {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  margin-top: 4px;
+  max-width: 240px;
+  white-space: normal;
+}
 .range {
   display: flex;
   gap: 8px;

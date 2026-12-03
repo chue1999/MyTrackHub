@@ -2,6 +2,7 @@ import { Op } from 'sequelize';
 import { isMssql, sequelize } from '../db/index.js';
 import { AppUser, Event, EVENT_TYPES } from '../models/index.js';
 import { HttpError } from '../utils/http-error.js';
+import { balanceBefore as balanceBefore_ } from './stats.service.js';
 import { dateBounds, isUuid, likePattern, phoneDigits, searchTimeRange } from '../utils/query.js';
 
 /** The activity log: one user's timeline or the global explorer. */
@@ -89,5 +90,12 @@ export async function listEvents(query, { page, pageSize, offset }) {
 export async function getEvent(id) {
   const event = /^\d{1,18}$/.test(String(id)) ? await Event.findByPk(id, { include: includeUser }) : null;
   if (!event) throw HttpError.notFound('Action not found');
+  // A package purchase that failed: what the customer had on their balance.
+  const purchase = event.properties?.purchase;
+  if (event.type === 'api' && purchase && event.success === false) {
+    const sent = purchase.balance != null ? { amount: Number(purchase.balance), at: purchase.balanceAt ?? null } : null;
+    const balanceBefore = sent ?? (await balanceBefore_(event.userId, event.occurredAt).catch(() => null));
+    return { ...event.toJSON(), balanceBefore };
+  }
   return event;
 }
