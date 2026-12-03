@@ -17,3 +17,8 @@ export async function detail(req, res) {
 export async function update(req, res) {
   res.json(await userService.updateUser(req.params.id, req.body));
 }
+
+/** GET /users/ip/:ip — one IP address: location, users and actions from it. */
+export async function ipDetail(req, res) {
+  res.json(await userService.ipDetail(req.params.ip));
+}

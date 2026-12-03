@@ -7,6 +7,7 @@ const props = defineProps<{
   loading?: boolean
   showUser?: boolean
 }>()
+const openIp = ref<string | null>(null)
 /** Rough location from the event's IP (sent by the API). */
 const geoOf = (e: TrackedEvent) => (e as TrackedEvent & { geo?: GeoInfo | null }).geo ?? null
 /** HTTP status, result code and network error of a failed call, as small tags. */
@@ -99,7 +100,12 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
           <div style="min-width: 0">
             <div class="text-body-2 font-weight-medium text-truncate">{{ fullName(item.user) }}</div>
             <div class="text-caption text-medium-emphasis text-mono phone">{{ formatPhone(item.user.msisdn) }}</div>
-            <div v-if="geoOf(item)" class="text-caption text-medium-emphasis geo" :title="geoOf(item)!.ip">
+            <div
+              v-if="geoOf(item)"
+              class="text-caption text-medium-emphasis geo"
+              :title="`${geoOf(item)!.ip} · click for details`"
+              @click.stop.prevent="openIp = geoOf(item)!.ip"
+            >
               <v-icon :icon="geoOf(item)!.private ? 'mdi-lan' : 'mdi-map-marker-outline'" size="12" />
               {{ geoOf(item)!.private ? 'Internal IP' : geoOf(item)!.countryName || geoOf(item)!.label }}
             </div>
@@ -107,7 +113,12 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
         </NuxtLink>
         <div v-else>
           <span class="text-caption text-medium-emphasis">Not logged in</span>
-          <div v-if="geoOf(item)" class="text-caption text-medium-emphasis geo" :title="geoOf(item)!.ip">
+          <div
+            v-if="geoOf(item)"
+            class="text-caption text-medium-emphasis geo"
+            :title="`${geoOf(item)!.ip} · click for details`"
+            @click.stop.prevent="openIp = geoOf(item)!.ip"
+          >
             <v-icon :icon="geoOf(item)!.private ? 'mdi-lan' : 'mdi-map-marker-outline'" size="12" />
             {{ geoOf(item)!.private ? 'Internal IP' : geoOf(item)!.countryName || geoOf(item)!.label }}
           </div>
@@ -208,6 +219,7 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
         </div>
       </template>
     </v-data-table-server>
+    <IpDetailDialog v-model:ip="openIp" />
   </div>
 </template>
 
@@ -216,6 +228,11 @@ function onRowClick(_: unknown, { item }: { item: TrackedEvent }) {
   display: flex;
   align-items: center;
   gap: 3px;
+  cursor: pointer;
+}
+.geo:hover {
+  color: rgb(var(--v-theme-primary)) !important;
+  text-decoration: underline;
 }
 .fail {
   display: flex;

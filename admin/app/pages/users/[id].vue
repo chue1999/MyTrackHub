@@ -9,6 +9,7 @@ interface UserDetail {
   locations?: { ip: string; events: number; firstAt: string; lastAt: string; geo: GeoInfo | null }[]
   lastLocation?: { ip: string; lastAt: string; geo: GeoInfo | null } | null
 }
+const openIp = ref<string | null>(null)
 const mapLink = (g?: GeoInfo | null) =>
   g?.lat != null && g?.lon != null
     ? `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=6/${g.lat}/${g.lon}`
@@ -361,6 +362,8 @@ useLive().onEvents(({ user, events: incoming }) => {
               <v-list-item
                 v-for="l in detail.locations"
                 :key="l.ip"
+                link
+                @click="openIp = l.ip"
                 :prepend-icon="
                   l.geo?.private
                     ? 'mdi-lan'
@@ -387,6 +390,7 @@ useLive().onEvents(({ user, events: incoming }) => {
                 <template v-if="mapLink(l.geo)" #append>
                   <v-btn
                     :href="mapLink(l.geo)!"
+                    @click.stop
                     target="_blank"
                     icon="mdi-map-outline"
                     size="small"
@@ -474,6 +478,7 @@ useLive().onEvents(({ user, events: incoming }) => {
         </v-card>
       </v-dialog>
     </template>
+    <IpDetailDialog v-model:ip="openIp" />
   </div>
 </template>
 

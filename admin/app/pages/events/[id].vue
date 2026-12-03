@@ -44,6 +44,8 @@ interface TechItem {
   wide?: boolean
   small?: boolean
 }
+const openIp = ref<string | null>(null)
+const evIp = computed(() => (e.value as (typeof e.value & { ip?: string | null }) | null)?.ip ?? null)
 const techItems = computed<TechItem[]>(() => {
   const ev = e.value
   if (!ev) return []
@@ -343,13 +345,25 @@ useHead(() => ({ title: e.value ? eventTitle(e.value) : 'Action' }))
           <v-card-title class="font-weight-bold">Technical details</v-card-title>
         </v-card-item>
         <div class="tech-grid">
-          <div v-for="t in techItems" :key="t.label" class="tech-item" :class="{ wide: t.wide }">
+          <div
+            v-for="t in techItems"
+            :key="t.label"
+            class="tech-item"
+            :class="{ wide: t.wide, 'tech-link': t.label === 'IP address' || t.label === 'Location (from IP)' }"
+            :title="
+              t.label === 'IP address' || t.label === 'Location (from IP)'
+                ? 'Click for details about this IP'
+                : undefined
+            "
+            @click="(t.label === 'IP address' || t.label === 'Location (from IP)') && evIp && (openIp = evIp)"
+          >
             <div class="tech-label"><v-icon :icon="t.icon" size="18" />{{ t.label }}</div>
             <div class="tech-value" :class="{ mono: t.mono, small: t.small }">{{ t.value }}</div>
           </div>
         </div>
       </v-card>
     </template>
+    <IpDetailDialog v-model:ip="openIp" />
   </div>
 </template>
 
@@ -630,6 +644,13 @@ useHead(() => ({ title: e.value ? eventTitle(e.value) : 'Action' }))
 }
 
 /* technical */
+.tech-link {
+  cursor: pointer;
+  outline: 1px dashed rgba(var(--v-theme-primary), 0.5);
+}
+.tech-link:hover {
+  background: rgba(var(--v-theme-primary), 0.08);
+}
 .tech-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

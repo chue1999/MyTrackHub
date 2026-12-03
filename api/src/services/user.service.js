@@ -2,7 +2,8 @@ import { Op, QueryTypes } from 'sequelize';
 import { isMssql, sequelize } from '../db/index.js';
 import { AppUser } from '../models/index.js';
 import { HttpError } from '../utils/http-error.js';
-import { geoOf } from '../utils/geo.js';
+import { cleanIp, geoOf } from '../utils/geo.js';
+import net from 'node:net';
 import { isUuid, likePattern, period, phoneDigits } from '../utils/query.js';
 import { countIf, isFalse, jsonLength, limit, top } from '../utils/sql.js';
 
@@ -151,4 +152,36 @@ export async function updateUser(id, changes) {
   const user = await findUser(id);
   await user.update(changes);
   return user;
+}
+
+/**
+ * Everything about one IP address: rough location, how many users and actions
+ * came from it, who they are, and the latest actions. Many different users on
+ * one IP means it is a shared gateway / proxy, not anyone's real location.
+ */
+export async function ipDetail(rawIp) {
+  const ip = cleanIp(rawIp);
+  if (!net.isIP(ip)) throw HttpError.badRequest('Invalid IP address');
+  // Stored as given by Express: an IPv4 may carry the "::ffff:" prefix.
+  const replacements = { ip, mapped: `::ffff:${ip}` };
+  const q = (sql) => sequelize.query(sql, { replacements, type: QueryTypes.SELECT });
+  const [[totals], users, recent] = await Promise.all([
+    q(`SELECT CAST(COUNT(*) AS int) AS "events", CAST(COUNT(DISTINCT user_id) AS int) AS "users",
+              CAST(COUNT(DISTINCT device_id) AS int) AS "devices",
+              MIN(occurred_at) AS "firstAt", MAX(occurred_at) AS "lastAt"
+         FROM events WHERE ip IN (:ip, :mapped)`),
+    q(`SELECT ${top(20)} u.id AS "id", u.msisdn AS "msisdn", u.first_name AS "firstName", u.last_name AS "lastName",
+              CAST(COUNT(*) AS int) AS "events", MAX(e.occurred_at) AS "lastAt"
+         FROM events e JOIN app_users u ON u.id = e.user_id
+        WHERE e.ip IN (:ip, :mapped)
+        GROUP BY u.id, u.msisdn, u.first_name, u.last_name
+        ORDER BY "lastAt" DESC ${limit(20)}`),
+    q(`SELECT ${top(15)} CAST(e.id AS varchar(20)) AS "id", e.occurred_at AS "occurredAt", e.type AS "type",
+              e.name AS "name", e.success AS "success", e.result AS "result", e.device_model AS "deviceModel",
+              u.msisdn AS "msisdn"
+         FROM events e LEFT JOIN app_users u ON u.id = e.user_id
+        WHERE e.ip IN (:ip, :mapped)
+        ORDER BY e.occurred_at DESC ${limit(15)}`),
+  ]);
+  return { ip, geo: geoOf(ip), totals, users, recent, shared: (totals?.users ?? 0) > 3 };
 }

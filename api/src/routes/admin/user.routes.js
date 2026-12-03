@@ -9,6 +9,7 @@ import { updateUserSchema } from '../../validators/user.validator.js';
 const router = Router();
 
 router.get('/', asyncHandler(userController.list));
+router.get('/ip/:ip', asyncHandler(userController.ipDetail));
 router.get('/:id', asyncHandler(userController.detail));
 router.patch('/:id', requireRole('admin'), validate({ body: updateUserSchema }), asyncHandler(userController.update));
 
